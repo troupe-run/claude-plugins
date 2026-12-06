@@ -56,8 +56,8 @@ of it**:
   request dropped from the queue, a destructive surprise) is raised now, and the orchestrator says it went past the
   event's handling, and why.
 - **`raise` and `notify-owner`.** Under `raise`, the orchestrator also calls `notify-owner` when the owner hasn't
-  written in the conversation for a while. How long is the person's own setting (the tooling plugin's, or the
-  workspace's), so the public contract holds no notification preference; with no setting, it never notifies.
+  written in the conversation for `notify_after_minutes`, a person's own setting in the local override file (below).
+  The public contract holds no notification preference: with no setting, it never notifies.
 
 Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocked`, `ready to queue`, `finding` and
 `ready to remove`. The tooling sends `needs attention` and `pr changed`, through `watch`.
@@ -72,7 +72,8 @@ Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocke
   `slot: go` only for its own issue and only while its request is open (sent, and no `slot: done` since). Any other
   it reports with `#<n> finding: unexpected slot: go`, quoting the message, and doesn't start.
 - `#<n> slot: withdrawn` takes the slot back, from a holder or from a worker whose `go` may not have arrived. The
-  worker stops or doesn't start the work the slot covers, and replies `slot: done`.
+  worker stops or doesn't start the work the slot covers, and replies `slot: done`. If it still needs the slot, it
+  sends a new `slot: request` and waits for a new `go`; the orchestrator doesn't offer it again unasked.
 - **The slot moves on only after `slot: done`.** The orchestrator gives a slot to the next worker only once the
   current one has sent `slot: done`, whether after finishing or after `slot: withdrawn`. A `go` that arrives late can
   then never overlap another holder's run.
@@ -94,7 +95,8 @@ runs in:
   "events": {
     "status": "ignore",
     "ready to remove": "hold"
-  }
+  },
+  "notify_after_minutes": 30
 }
 ```
 
@@ -103,10 +105,11 @@ runs in:
   isn't committed.
 - **Never silent:** when the orchestrator starts, it lists the overrides in force. Each time it handles an event by an
   overridden handling, it says so, for example "(`status`: `ignore`, by local override)".
-- **The schema is closed.** The file is a JSON object with exactly two keys: `version`, the number `1`, and `events`,
-  an object whose every key is an event in [events.json](events.json) and whose every value is one of the four
-  handlings, as a string.
+- **The schema is closed.** The file is a JSON object with two required keys and one optional key: `version`, the
+  number `1`; `events`, an object whose every key is an event in [events.json](events.json) and whose every value is
+  one of the four handlings, as a string; and, optionally, `notify_after_minutes`, a positive whole number.
 - **A bad file is an error.** A file that isn't JSON, is missing `version` or `events`, has any other key, has a
+  `notify_after_minutes` that isn't a positive whole number, has a
   `version` other than `1`, has an `events` that isn't an object, or names an event or handling that isn't in
   [events.json](events.json) (or gives a handling that isn't a string) isn't used in part, or skipped as if it were
   absent. The orchestrator tells

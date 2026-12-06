@@ -2,7 +2,7 @@
   "version": 1,
   "handlings": {
     "act": "The orchestrator deals with it itself, as its skill describes, and involves the owner only if that work turns up something the owner must decide or do.",
-    "raise": "The orchestrator tells the owner now, even in the middle of another topic: one line saying what it is, and asking whether to switch to it. It also calls notify-owner when the owner hasn't answered since the last thing it raised.",
+    "raise": "The orchestrator tells the owner now, even in the middle of another topic: one line saying what it is, and asking whether to switch to it. It also calls notify-owner when the owner hasn't written in the conversation for as long as the person's own setting says.",
     "hold": "The orchestrator notes it with the time and a one-line gist, and brings it to the owner when the current topic is done.",
     "ignore": "The orchestrator reads it and tells the owner nothing."
   },
@@ -25,7 +25,7 @@
     "slot: done": {
       "from": "worker",
       "handling": "act",
-      "meaning": "The worker has finished with the slot. The orchestrator hands it to the next in the queue."
+      "meaning": "The worker has finished with the slot, or gives it back after `slot: withdrawn`. The orchestrator hands it to the next in the queue, and never before this arrives."
     },
     "question": {
       "from": "worker",

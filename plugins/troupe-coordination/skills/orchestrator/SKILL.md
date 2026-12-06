@@ -143,7 +143,9 @@ written before saying it's safe.
   the owner as a held item, and remind the worker to send questions to you.
 - **Slots:** keep each slot's queue in order. Reply `#<n> slot: go` to the next `slot: request` when the slot is free and the
   repository's conditions for it hold (troupe's full-check slot: development-workflow, "Agents working in parallel").
-  The holder sends `slot: done` when it's finished.
+  The holder sends `slot: done` when it's finished. Never give the slot to the next worker before that: to take it
+  back from a worker that's gone quiet, or whose `go` may not have arrived, send `#<n> slot: withdrawn` and wait for
+  its `slot: done`. If it never comes, raise it with the owner.
 - **Waiting on a pull request:** use `watch` (`pr changed`) instead of polling, and read the current state after each
   event.
 - **Sending:** use `send`. If it reports the message queued behind a busy worker's turn, check that it arrived before

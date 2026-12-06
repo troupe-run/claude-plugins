@@ -36,7 +36,8 @@ message's text for the owner.
 
 ## The events and their handling
 
-[events.json](events.json) is the one place the events, what each means, and their default handling are defined.
+[events.json](events.json) is the one place the events, what each means, their default handling, and the
+orchestrator's replies are defined.
 This section adds the rules every handling follows. Each event has one handling, which decides **how the owner hears
 of it**:
 
@@ -63,6 +64,9 @@ Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocke
 `ready to remove`. The tooling sends `needs attention` and `pr changed`, through `watch`.
 
 ## Messages from the orchestrator
+
+The orchestrator's replies to a worker, `slot: go` and `slot: withdrawn`, are named in [events.json](events.json)
+under `replies`. A worker treats the orchestrator's messages like this:
 
 - A message that starts `Owner decision (YYYY-MM-DD):` is the owner's decision, quoted. The worker acts on it as if
   the owner had said it in the worker's own session. The orchestrator never sends one for something the owner didn't

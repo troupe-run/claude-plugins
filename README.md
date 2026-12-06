@@ -2,9 +2,39 @@
 The troupe-run org's Claude Code plugin marketplace: the agent skills used to work on troupe-run, packaged as plugins.
 
 The marketplace is called `troupe-run`, and its catalogue is [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json).
-It lists no plugins yet: they arrive with
-[troupe-run/infrastructure#489](https://github.com/troupe-run/infrastructure/issues/489). A repository enables a plugin
-in its project `.claude/settings.json`, through `extraKnownMarketplaces` and `enabledPlugins`.
+
+| Plugin | Skills | Enabled in |
+| --- | --- | --- |
+| [troupe-coordination](plugins/troupe-coordination) | `worker`, `orchestrator` | every repository (for `worker`), and the workspace folder an orchestrator runs in |
+| [troupe-decisions](plugins/troupe-decisions) | `discuss-decision` | troupe |
+
+The skills don't name any tool. A tool-specific part, such as one for a particular terminal or workspace manager, is a
+separate plugin that a person enables in their own settings. It isn't in this marketplace:
+[the coordination contract](plugins/troupe-coordination/contract/README.md) says what it implements.
+
+## Enabling a plugin
+
+A repository, or a workspace folder, enables plugins in its project `.claude/settings.json`, through
+`extraKnownMarketplaces` and `enabledPlugins`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "troupe-run": {
+      "source": { "source": "github", "repo": "troupe-run/claude-plugins" }
+    }
+  },
+  "enabledPlugins": {
+    "troupe-coordination@troupe-run": true
+  }
+}
+```
+
+Claude Code offers to install the marketplace and the enabled plugins when you trust the folder. A plugin's skills are
+named after it, such as `/troupe-coordination:worker`.
+
+This repository is public. Nothing personal goes in it: no local paths, notification preferences or account details.
+Those belong in a person's own settings, or in their own tooling plugin.
 
 ## Development
 

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "handlings": {
+    "act": "The orchestrator deals with it itself, as its skill describes, and involves the owner only if that work turns up something the owner must decide or do.",
+    "raise": "The orchestrator tells the owner now, even in the middle of another topic: one line saying what it is, and asking whether to switch to it.",
+    "hold": "The orchestrator notes it with the time and a one-line gist, and brings it to the owner when the current topic is done.",
+    "ignore": "The orchestrator reads it and does nothing with it."
+  },
+  "events": {
+    "ack": {
+      "from": "worker",
+      "handling": "act",
+      "meaning": "Sent once, when the worker starts: its state, its pull request if it has one, and what it's waiting on. The orchestrator records the worker as started."
+    },
+    "status": {
+      "from": "worker",
+      "handling": "hold",
+      "meaning": "A milestone in a line or two: proposal done, pull request up, merged."
+    },
+    "slot: request": {
+      "from": "worker",
+      "handling": "act",
+      "meaning": "The worker asks for a slot that only one session may hold at a time, such as the full-check slot. The orchestrator queues it and replies `go` when the slot is free and the repository's conditions for it hold."
+    },
+    "slot: done": {
+      "from": "worker",
+      "handling": "act",
+      "meaning": "The worker has finished with the slot. The orchestrator hands it to the next in the queue."
+    },
+    "question": {
+      "from": "worker",
+      "handling": "hold",
+      "meaning": "A decision for the owner, with the options and the worker's recommendation."
+    },
+    "blocked": {
+      "from": "worker",
+      "handling": "hold",
+      "meaning": "The worker can't go on without the owner: something a guard, hook or permission check refused, or an action that is the owner's alone (a merge, a close and reopen, a resolve, a delete). It carries the exact command and a link to what it acts on."
+    },
+    "ready to queue": {
+      "from": "worker",
+      "handling": "act",
+      "meaning": "The pull request's review is clean, every thread is resolved and CI is green on its head. The orchestrator checks whether the repository's auto-merge took it, and brings it to the owner only if it didn't."
+    },
+    "finding": {
+      "from": "worker",
+      "handling": "hold",
+      "meaning": "Something the worker came across that isn't its task: a bug elsewhere, a gap in a doc, a fact another worker needs."
+    },
+    "ready to remove": {
+      "from": "worker",
+      "handling": "act",
+      "meaning": "The worker's pull request has merged and its after-merge steps are done. Its worktree is ready to remove, once nothing is using it."
+    },
+    "needs attention": {
+      "from": "tooling",
+      "handling": "raise",
+      "meaning": "A worker is waiting on a person in its own session, such as a permission prompt or a trust dialog. Only the owner can answer it there."
+    },
+    "pr changed": {
+      "from": "tooling",
+      "handling": "act",
+      "meaning": "A worker's pull request changed state: a review completed, CI finished, it was queued, dropped from the queue or merged. The orchestrator reads its current state and acts on what it finds."
+    }
+  }
+}

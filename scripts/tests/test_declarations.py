@@ -37,14 +37,18 @@ class CheckPathsTests(unittest.TestCase):
         self.assertEqual(self.declaration["version"], 1)
         self.assertEqual(self.declaration["skip"], {"paths": ["openspec/**"]})
 
-    def test_no_repository_file_the_tests_read_matches_a_skip_entry(self) -> None:
+    def test_no_literal_repository_path_the_tests_read_is_under_a_skip_entry(self) -> None:
+        # Sees reads written as `REPOSITORY / "a" / "b/c"`, the form these tests use, joining the segments. It can't
+        # see a path built any other way, or read inside called code; the catalogue's reads have their own test.
         entries = self.declaration["skip"]["paths"]
         read: set[str] = set()
-        for source in sorted((REPOSITORY / "scripts" / "tests").glob("*.py")):
-            text = source.read_text(encoding="utf-8")
-            read.update(re.findall(r'REPOSITORY / "([^"]+)"', text))
+        for source in sorted((REPOSITORY / "scripts" / "tests").glob("test_*.py")):
+            for chain in re.findall(r'REPOSITORY((?:\s*/\s*"[^"\n]+")+)', source.read_text(encoding="utf-8")):
+                read.add("/".join(re.findall(r'"([^"]+)"', chain)))
         self.assertIn("README.md", read)  # so the scan is finding the reads
-        self.assertEqual(sorted(path for path in read if skipped(path, entries)), [])
+        self.assertIn("scripts/tests", read)  # and joining segments
+        # A directory read counts as under `dir/**` too.
+        self.assertEqual(sorted(path for path in read if skipped(path, entries) or skipped(path + "/", entries)), [])
 
     def test_no_file_the_catalogue_validation_reads_matches_a_skip_entry(self) -> None:
         entries = self.declaration["skip"]["paths"]

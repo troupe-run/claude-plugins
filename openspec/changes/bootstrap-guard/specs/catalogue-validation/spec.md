@@ -40,7 +40,7 @@ what to do, and SHALL exit non-zero when there is any. With none, it SHALL exit 
 
 ### Requirement: Each listed plugin is kept in this repository
 Each entry in `plugins` SHALL have a kebab-case `name` that no other entry has, and a `source` that is a string
-starting with `./`, with no `..` segment and no backslash, naming a directory in this repository. Every key in the entry
+starting with `./`, with no `..` segment and no backslash, naming a directory in this repository other than its root. Every key in the entry
 SHALL be one the check knows. When the plugin's directory has `.claude-plugin/plugin.json`, that file SHALL be a JSON
 object with only known keys, and its `name` SHALL equal the entry's.
 

@@ -152,11 +152,19 @@ class _StrictLoader(yaml.SafeLoader):
     """PyYAML's safe loader, refusing a key written twice instead of keeping the last one."""
 
 
-def _construct_mapping(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False) -> dict[object, object]:
-    # Only keys written in this mapping are compared: a merge key's (`<<`) values may be overridden, as YAML says.
+MERGE_TAG = "tag:yaml.org,2002:merge"
+
+
+def _refuse_repeats(loader: _StrictLoader, node: yaml.MappingNode) -> None:
+    """Refuse a key written twice in this mapping, or in a mapping merged into it. A merged value
+    may be overridden by a key written here, as YAML says, so the two aren't compared."""
     written: set[object] = set()
-    for key_node, _ in node.value:
-        if key_node.tag == "tag:yaml.org,2002:merge":
+    for key_node, value_node in node.value:
+        if key_node.tag == MERGE_TAG:
+            merged = value_node.value if isinstance(value_node, yaml.SequenceNode) else [value_node]
+            for item in merged:
+                if isinstance(item, yaml.MappingNode):
+                    _refuse_repeats(loader, item)
             continue
         key = loader.construct_object(key_node, deep=True)
         if not isinstance(key, Hashable):
@@ -164,6 +172,10 @@ def _construct_mapping(loader: _StrictLoader, node: yaml.MappingNode, deep: bool
         if key in written:
             raise DuplicateKey(str(key))
         written.add(key)
+
+
+def _construct_mapping(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False) -> dict[object, object]:
+    _refuse_repeats(loader, node)
     return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
 
 
@@ -332,6 +344,9 @@ def _check_source(root: Path, shown: str, where: str, entry: Mapping[str, object
         report.add(shown, key, f"{source!r} has a '..' segment", "name a directory inside this repository without '..'")
         return None
     directory = (root / source).resolve()
+    if directory == root.resolve():
+        report.add(shown, key, f"{source!r} is the repository's root", "give the plugin a directory of its own")
+        return None
     if not directory.is_relative_to(root.resolve()):
         report.add(shown, key, f"{source!r} leaves the repository", "name a directory inside this repository")
         return None

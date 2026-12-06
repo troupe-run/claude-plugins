@@ -67,11 +67,14 @@ class CheckPathsTests(unittest.TestCase):
                     target.write_text("text\n")
             (root / "plugins/p/skills/s").mkdir(parents=True)
             (root / "plugins/p/skills/s/SKILL.md").write_text(skill.format("s"))
+            (root / "plugins/p/contract").mkdir()
+            (root / "plugins/p/contract/events.json").write_text("{}")
             (root / ".claude-plugin").mkdir()
             manifest = {"name": "troupe-run", "owner": {"name": "o"}, "plugins": [{"name": "p", "source": "./plugins/p"}]}
             (root / ".claude-plugin/marketplace.json").write_text(json.dumps(manifest))
             read = [path.relative_to(root).as_posix() for path in catalogue.inputs(root)]
         self.assertIn("plugins/p/skills/s/SKILL.md", read)
+        self.assertIn("plugins/p/contract/events.json", read)
         self.assertEqual([path for path in read if skipped(path, entries)], [])
 
     def test_no_skip_entry_names_a_directory_holding_this_repositorys_skills(self) -> None:

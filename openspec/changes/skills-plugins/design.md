@@ -101,13 +101,25 @@ them. A separate gate in `check.py` was rejected: it would change the quality-ch
 file the catalogue already reads around, and the catalogue is "what this marketplace publishes".
 
 The event-line scan reads inline code spans, including those that wrap a line, that start with an issue and a space.
-It skips fenced blocks, and placeholders in angle brackets (`#<n> <event>`). So prose, links (`[troupe#643](...)`) and
-templates don't trip it.
+It skips fenced blocks (a fence closes only on a line with no info string), escaped backticks, and placeholders in
+angle brackets (`#<n> <event>`). So prose, links (`[troupe#643](...)`) and templates don't trip it. It doesn't
+recognise indented code blocks, or fences inside block quotes or deeply indented list items. Telling them apart from a
+wrapped list item needs a full Markdown parser, and these plugins' docs use neither. An empty `events` is an error
+rather than a reason to skip the scan, so a table that defines nothing can't let every event line through.
 
 ### D10. The skills point at process rules, with three stated until documented
 
 The bypass-merge conditions, the flake-hunt limits and polling on an old guard aren't in the docs yet. The skills state
 them until troupe-run/infrastructure#517 documents them. Dropping them would lose behaviour the live skills had.
+
+### D11. A plugin's version is in plugin.json and its entry, checked to agree
+
+Each plugin starts at `0.1.0`. troupe-run/infrastructure#521 will have release-please version and release them, and
+asked for an explicit version in both `plugin.json` and the marketplace entry. Claude Code reads `plugin.json`'s
+version when both are set, so an entry that drifted would mislead whoever reads the catalogue. Rather than keep one,
+the catalogue validation refuses a pair that disagree. release-please then updates both files (as extra files) in one
+commit, and the check catches any release that updates only one. Setting up release-please is #521's, not this
+change's.
 
 ## Risks / Trade-offs
 

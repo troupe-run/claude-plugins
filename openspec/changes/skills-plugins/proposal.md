@@ -33,6 +33,9 @@ formed.
     - the checks before a worktree is removed.
 - **A check of the event table.** The catalogue validation checks `events.json` against its schema. It also checks
   that every event line the coordination skills and the contract show names a message the table defines.
+- **Versions.** Each plugin starts at `0.1.0`, given in both its `plugin.json` and its marketplace entry, and the
+  catalogue validation refuses a pair that disagree. Versioning and releasing them with release-please is
+  troupe-run/infrastructure#521.
 - **Docs.** README lists the plugins and how a repository enables one. Each plugin has a README.
 
 Out of scope:
@@ -54,8 +57,8 @@ Out of scope:
 
 ### Modified Capabilities
 
-- `catalogue-validation`: adds the event table's validation, and the check that the coordination docs' event lines
-  name defined messages.
+- `catalogue-validation`: adds the event table's validation, the check that the coordination docs' event lines name
+  defined messages, and the check that a plugin's two versions agree.
 
 ## Impact
 

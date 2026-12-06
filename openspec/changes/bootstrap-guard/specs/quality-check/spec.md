@@ -96,12 +96,17 @@ or the tree isn't a git checkout, it SHALL leave git's configuration alone and s
 - **THEN** the guard's activation isn't called and every gate runs
 
 ### Requirement: Paths no gate reads skip the check
-`scripts/check-paths.toml` SHALL declare `version = 1` and a `skip` group listing only paths that no gate reads,
-including `openspec/**`. It SHALL declare no scopes. No file the catalogue validation reads SHALL match a skip entry.
+`scripts/check-paths.toml` SHALL declare `version = 1` and a `skip` group listing only `openspec/**`, and no scopes.
+No file the catalogue validation reads, and no repository file the check's tests read, SHALL be under it. The delivered
+size gate, which measures every changed file, is the one gate that reads it, and CI runs that on every pull request.
 
 #### Scenario: An OpenSpec-only commit
 - **WHEN** a commit stages only files under `openspec/`
 - **THEN** the declaration says no check is needed
+
+#### Scenario: A commit that touches the contributor docs
+- **WHEN** a commit stages only `README.md`
+- **THEN** the declaration says the full check is needed, since the check's tests read it
 
 #### Scenario: A commit that touches a skill
 - **WHEN** a commit stages a file under `openspec/` and a `SKILL.md`

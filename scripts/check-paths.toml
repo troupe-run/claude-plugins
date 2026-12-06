@@ -3,10 +3,11 @@
 # repository's own; it isn't delivered. Changing it runs the full check. CI ignores it and always runs the full check.
 version = 1
 
-# No gate reads these: OpenSpec's changes and specs (the catalogue validation leaves openspec/ out of its walk), and
-# the contributor docs. .claude/ and .agents/ aren't skipped: they hold skills the catalogue validation checks.
-# scripts/tests/test_check_paths.py fails if a file the validation reads matches an entry here (design D9).
+# Only OpenSpec's changes and specs. The catalogue validation leaves openspec/ out of its walk, and no test reads a
+# file under it; scripts/tests/test_declarations.py fails if either does (design D9). The one exception is the
+# delivered size gate, which measures every changed file: CI runs it on every pull request. README.md and CLAUDE.md
+# aren't skipped (the tests read them), nor are .claude/ and .agents/ (the validation checks the skills there).
 [skip]
-paths = ["openspec/**", "CLAUDE.md", "README.md"]
+paths = ["openspec/**"]
 
 # No scopes: the full check takes a few seconds.

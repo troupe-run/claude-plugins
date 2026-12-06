@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import tomllib
@@ -31,11 +32,19 @@ class CheckPathsTests(unittest.TestCase):
     def setUp(self) -> None:
         self.declaration = tomllib.loads(CHECK_PATHS.read_text(encoding="utf-8"))
 
-    def test_it_is_version_1_with_only_a_skip_group_that_skips_openspec(self) -> None:
+    def test_it_is_version_1_with_only_a_skip_group_that_skips_only_openspec(self) -> None:
         self.assertEqual(set(self.declaration), {"version", "skip"})
         self.assertEqual(self.declaration["version"], 1)
-        self.assertEqual(set(self.declaration["skip"]), {"paths"})
-        self.assertIn("openspec/**", self.declaration["skip"]["paths"])
+        self.assertEqual(self.declaration["skip"], {"paths": ["openspec/**"]})
+
+    def test_no_repository_file_the_tests_read_matches_a_skip_entry(self) -> None:
+        entries = self.declaration["skip"]["paths"]
+        read: set[str] = set()
+        for source in sorted((REPOSITORY / "scripts" / "tests").glob("*.py")):
+            text = source.read_text(encoding="utf-8")
+            read.update(re.findall(r'REPOSITORY / "([^"]+)"', text))
+        self.assertIn("README.md", read)  # so the scan is finding the reads
+        self.assertEqual(sorted(path for path in read if skipped(path, entries)), [])
 
     def test_no_file_the_catalogue_validation_reads_matches_a_skip_entry(self) -> None:
         entries = self.declaration["skip"]["paths"]
@@ -68,7 +77,7 @@ class CheckPathsTests(unittest.TestCase):
         self.assertEqual([path for path in read if skipped(path, entries)], [])
 
     @unittest.skipUnless(GUARD.is_file(), "the guard isn't delivered yet")
-    def test_the_guard_skips_an_openspec_only_commit_and_fully_checks_one_with_a_skill(self) -> None:
+    def test_the_guard_skips_an_openspec_only_commit_and_fully_checks_one_with_a_skill_or_the_readme(self) -> None:
         spec = importlib.util.spec_from_file_location("guard", GUARD)
         assert spec is not None and spec.loader is not None
         guard = importlib.util.module_from_spec(spec)
@@ -80,6 +89,7 @@ class CheckPathsTests(unittest.TestCase):
         self.assertEqual(only_openspec.names, ())
         with_skill = guard.check_scope(["openspec/changes/x/tasks.md", ".agents/skills/x/SKILL.md"], declaration)
         self.assertTrue(with_skill.full)
+        self.assertTrue(guard.check_scope(["README.md"], declaration).full)
 
 
 class QualityGatesConfigTests(unittest.TestCase):

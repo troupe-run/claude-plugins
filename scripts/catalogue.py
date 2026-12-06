@@ -25,7 +25,7 @@ import json
 import os
 import re
 import sys
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -95,7 +95,7 @@ class Problem:
 
 
 class Report:
-    """The problems found so far, and the files read."""
+    """The problems found so far."""
 
     def __init__(self) -> None:
         self.problems: list[Problem] = []
@@ -110,7 +110,7 @@ class Report:
                     path,
                     f"{where}{key}",
                     f"isn't a key {where.rstrip('.') or 'this file'} takes; it takes {', '.join(sorted(known))}",
-                    f"correct its spelling, or, if Claude Code documents it, add it to scripts/catalogue.py",
+                    "correct its spelling, or, if Claude Code documents it, add it to scripts/catalogue.py",
                 )
 
 
@@ -136,7 +136,7 @@ def read_json(path: Path, shown: str, report: Report) -> object | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicates)
     except DuplicateKey as error:
-        report.add(shown, str(error), "appears twice in one object", "keep one")
+        report.add(shown, str(error), "appears twice in one of the file's objects", "keep one")
     except json.JSONDecodeError as error:
         report.add(shown, "json", f"isn't valid JSON ({error})", "correct the syntax")
     except (OSError, UnicodeDecodeError) as error:
@@ -144,19 +144,27 @@ def read_json(path: Path, shown: str, report: Report) -> object | None:
     return None
 
 
+class UnhashableKey(ValueError):
+    pass
+
+
 class _StrictLoader(yaml.SafeLoader):
-    """PyYAML's safe loader, refusing a repeated key instead of keeping the last one."""
+    """PyYAML's safe loader, refusing a key written twice instead of keeping the last one."""
 
 
 def _construct_mapping(loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False) -> dict[object, object]:
-    loader.flatten_mapping(node)
-    result: dict[object, object] = {}
-    for key_node, value_node in node.value:
-        key = loader.construct_object(key_node, deep=deep)
-        if key in result:
+    # Only keys written in this mapping are compared: a merge key's (`<<`) values may be overridden, as YAML says.
+    written: set[object] = set()
+    for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            continue
+        key = loader.construct_object(key_node, deep=True)
+        if not isinstance(key, Hashable):
+            raise UnhashableKey(repr(key))
+        if key in written:
             raise DuplicateKey(str(key))
-        result[key] = loader.construct_object(value_node, deep=deep)
-    return result
+        written.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
 
 
 _StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_mapping)
@@ -268,7 +276,7 @@ def check_entries(root: Path, shown: str, entries: Sequence[object], report: Rep
             seen.add(name)
         _check_entry_fields(shown, where, entry, report)
         directory = _check_source(root, shown, where, entry, report)
-        if directory is not None and name is not None:
+        if directory is not None:
             check_plugin_manifest(root, directory, name, report)
 
 
@@ -314,7 +322,7 @@ def _check_source(root: Path, shown: str, where: str, entry: Mapping[str, object
             'move the plugin into this repository and give "source": "./<its directory>"',
         )
         return None
-    if not source.startswith("./") and source != ".":
+    if not source.startswith("./"):
         report.add(shown, key, f"{source!r} doesn't start with './'", 'write it as "./<the plugin\'s directory>"')
         return None
     if "\\" in source:
@@ -333,7 +341,9 @@ def _check_source(root: Path, shown: str, where: str, entry: Mapping[str, object
     return directory
 
 
-def check_plugin_manifest(root: Path, directory: Path, name: str, report: Report) -> None:
+def check_plugin_manifest(root: Path, directory: Path, name: str | None, report: Report) -> None:
+    """The plugin's plugin.json, if it has one. With no valid entry name (already reported), its keys
+    are still checked, but its name has nothing to match."""
     path = directory / PLUGIN_MANIFEST
     if not path.is_file():
         return
@@ -347,8 +357,8 @@ def check_plugin_manifest(root: Path, directory: Path, name: str, report: Report
     report.unknown_keys(shown, "", data, PLUGIN_MANIFEST_KEYS)
     manifest_name = data.get("name")
     if not isinstance(manifest_name, str) or not manifest_name:
-        report.add(shown, "name", "is missing or isn't a string", f'add "name": "{name}"')
-    elif manifest_name != name:
+        report.add(shown, "name", "is missing or isn't a string", f'add "name": "{name or "<the entry\'s name>"}"')
+    elif name is not None and manifest_name != name:
         report.add(
             shown,
             "name",
@@ -410,6 +420,9 @@ def check_skill(root: Path, path: Path, report: Report) -> None:
     except (OSError, UnicodeDecodeError) as error:
         report.add(shown, "file", f"can't be read ({error})", "make it a readable UTF-8 file")
         return
+    if text.startswith("\ufeff"):
+        report.add(shown, "file", "starts with a byte-order mark, before the frontmatter's '---'", "save it as UTF-8 without one")
+        return
     block = frontmatter(text)
     if block is None:
         report.add(
@@ -422,7 +435,10 @@ def check_skill(root: Path, path: Path, report: Report) -> None:
     try:
         data = yaml.load(block, Loader=_StrictLoader)  # noqa: S506 - a SafeLoader subclass
     except DuplicateKey as error:
-        report.add(shown, str(error), "appears twice in the frontmatter", "keep one")
+        report.add(shown, str(error), "appears twice in one of the frontmatter's mappings", "keep one")
+        return
+    except UnhashableKey as error:
+        report.add(shown, "frontmatter", f"has a key that isn't a plain value ({error})", "write keys as plain words")
         return
     except yaml.YAMLError as error:
         report.add(shown, "frontmatter", f"isn't valid YAML ({error})".replace("\n", " "), "correct the syntax")
@@ -461,7 +477,10 @@ def _check_skill_name(shown: str, directory: str, data: Mapping[str, object], re
 
 def _check_description(shown: str, data: Mapping[str, object], report: Report) -> None:
     description = data.get("description")
-    if not isinstance(description, str) or not description.strip():
+    if description is not None and not isinstance(description, str):
+        report.add(shown, "description", f"isn't a string (YAML read it as {type(description).__name__})", "quote it")
+        return
+    if description is None or not description.strip():
         report.add(shown, "description", "is missing or empty", "say what the skill does and when to use it")
         return
     if len(description) > DESCRIPTION_MAX:
@@ -549,7 +568,8 @@ def inputs(root: Path) -> list[Path]:
             data = json.loads(manifest.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             data = None
-        for entry in data.get("plugins", []) if isinstance(data, dict) else []:
+        plugins = data.get("plugins") if isinstance(data, dict) else None
+        for entry in plugins if isinstance(plugins, list) else []:
             source = entry.get("source") if isinstance(entry, dict) else None
             if isinstance(source, str):
                 files.append(root / source / PLUGIN_MANIFEST)

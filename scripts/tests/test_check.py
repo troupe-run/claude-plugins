@@ -149,8 +149,17 @@ class ArgumentTests(Fixture):
         self.assertIn("this isn't GitHub Actions", message)
         self.assertIn("Fix: unset QUALITY_GATES_LEG", message)
 
-    def test_a_malformed_leg_variable_is_refused_before_the_delivery_too(self) -> None:
-        self.refused(env={"QUALITY_GATES_LEG": "1", "GITHUB_ACTIONS": "true"})
+    def test_a_malformed_leg_variable_stops_delivery_too(self) -> None:
+        message = self.refused("--delivery", env={"QUALITY_GATES_LEG": "yes"})
+        self.assertIn("QUALITY_GATES_LEG='yes' isn't valid", message)
+
+    def test_abbreviations_of_its_options_are_refused(self) -> None:
+        for argv in (["--deliv"], ["--del"], ["--ba", "main"]):
+            with self.subTest(argv=argv):
+                self.assertIn("unrecognized arguments", self.refused(*argv))
+
+    def test_an_empty_base_is_refused_not_read_as_no_base(self) -> None:
+        self.assertIn("--base is empty", self.refused("--base", ""))
 
 
 class DeliveryTests(Fixture):

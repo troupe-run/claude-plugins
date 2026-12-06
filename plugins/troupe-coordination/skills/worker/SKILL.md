@@ -64,7 +64,7 @@ owner is there.
   meets the repository's sign-off rule. Include `gh pr merge <n> -R troupe-run/<repo> --auto --rebase` and the pull
   request's link.
 - `slot: request` and `slot: done`: around anything the repository runs under a slot, such as troupe's full check.
-  Wait for the orchestrator's `go` before you start, and keep the slot until the work it covers has landed (a commit's
+  Wait for the orchestrator's `#<n> slot: go` before you start, and keep the slot until the work it covers has landed (a commit's
   hook may re-run the check).
 - `status`: at milestones (proposal done, pull request up, merged), in a line or two.
 - `finding`: something you came across that isn't your task.
@@ -77,10 +77,13 @@ Keep messages short. Put long material in a file or an issue comment and send th
 - **Take the time a fix needs**, and prove it with tests. Repeat review until a pass finds nothing new. Don't trim
   scope to finish sooner.
 - **The machine is shared** with other sessions. Never generate load yourself to test something (no busy loops, no
-  loops of parallel processes): use the repository's own tool for it, and only while holding the slot. In troupe
-  that's `scripts/flake_hunt.py --load N`, with N of 2 and never more than 4, one hunt at a time.
+  loops of parallel processes): use the repository's own tool for it, and only while holding the slot where the
+  repository has one. In troupe that's `scripts/flake_hunt.py --load N`, with N of 2 and never more than 4, one hunt
+  at a time.
 - **Leave no processes behind.** Before you report done, check that no test process you started is still running,
-  with the patterns the orchestrator's brief gives you (`pgrep -fl '<pattern>'`).
+  with the patterns the orchestrator's brief gives you (`pgrep -fl '<pattern>'`). Read the list rather than trusting
+  a count: a pattern can also match a `claude` session whose prompt quotes it, your own included, and those aren't
+  strays.
 - Don't make extra worktrees or start other long-running sessions without telling the orchestrator. Sub-agents for
   review or research are fine.
 - **Never go idle silently.** Before you stop and wait, send the orchestrator a message saying what you're waiting

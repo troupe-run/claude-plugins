@@ -1,6 +1,6 @@
 ---
 name: discuss-decision
-description: Work through one troupe-run Decision issue with the owner, from context to a recorded, closed outcome, or triage all open Decision issues. Use when the user runs /troupe-decisions:discuss-decision (or /discuss-decision) with an issue or --triage, or asks to discuss, settle or triage a Decision issue.
+description: Work through one troupe-run Decision issue with the owner, from context to a recorded, closed outcome, or triage all open Decision issues. Use when the user runs /troupe-decisions:discuss-decision with an issue or --triage, or asks to discuss, settle or triage a Decision issue.
 argument-hint: "<issue url | #n | n> [-R troupe-run/<repo>]  |  --triage [-R troupe-run/<repo>]"
 ---
 

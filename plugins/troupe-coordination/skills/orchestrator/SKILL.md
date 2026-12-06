@@ -113,7 +113,7 @@ This skill points to them; read them there.
    prompt>` (`launch` adds the skill's name).
 6. Check it actually started: `read` it, or wait for its `ack`. It should show the `worker` skill loaded and an `ack`
    on its way. If the skill arrived as plain text, or the worker is `waiting` on a trust or permission prompt, or
-   there's no `ack` after a few minutes, follow the "Take me there" step in section 2. Never answer the prompt
+   there's no `ack` a few minutes after it started (with no tooling, after the owner says they've started it), follow the "Take me there" step in section 2. Never answer the prompt
    yourself.
 7. Set the issue's card to In Progress, and add any issue that isn't on the board. Record the worker in the plan file.
 
@@ -141,7 +141,7 @@ written before saying it's safe.
 - **A worker that asked in its own session:** an `idle` worker may have ended its turn on a question to the owner
   rather than messaging you. `read` the last turns of every idle worker. If it's waiting on a decision, bring it to
   the owner as a held item, and remind the worker to send questions to you.
-- **Slots:** keep each slot's queue in order. Reply `go` to the next `slot: request` when the slot is free and the
+- **Slots:** keep each slot's queue in order. Reply `#<n> slot: go` to the next `slot: request` when the slot is free and the
   repository's conditions for it hold (troupe's full-check slot: development-workflow, "Agents working in parallel").
   The holder sends `slot: done` when it's finished.
 - **Waiting on a pull request:** use `watch` (`pr changed`) instead of polling, and read the current state after each
@@ -171,7 +171,7 @@ written before saying it's safe.
    and read the result before you remove anything. Then `remove` the worker and tell the owner. Under `hold` or
    `raise`, ask the owner first. Under `ignore`, leave it, and list it at the next reconcile. If something is still
    using the worktree, leave it and say so.
-4. Check for leaked test processes, using the workspace's patterns (`pgrep -fl '<pattern>'`; a pattern matches the
-   interpreter, so it doesn't catch a session whose prompt merely quotes it). Tell the owner what you find, with the
-   command. Don't kill what you didn't start.
+4. Check for leaked test processes, using the workspace's patterns (`pgrep -fl '<pattern>'`). Read the list rather
+   than trusting a count: a pattern can also match a `claude` session whose prompt quotes it, and those aren't
+   strays. Tell the owner what you find, with the command. Don't kill what you didn't start.
 5. Update the plan file.

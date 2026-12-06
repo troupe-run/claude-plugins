@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Work one troupe-run issue (or a bundle) in its own worktree as a worker of the orchestrator session, routing everything meant for the owner through the orchestrator. Use when a session starts with /troupe-coordination:worker (or /worker), normally launched by the orchestrator in its own worktree.
+description: Work one troupe-run issue (or a bundle) in its own worktree as a worker of the orchestrator session, routing everything meant for the owner through the orchestrator. Use when a session starts with /troupe-coordination:worker, normally launched by the orchestrator in its own worktree.
 argument-hint: "orchestrator=<name> issue=<ref> <task>"
 ---
 
@@ -26,7 +26,9 @@ How work is done here (the OpenSpec path, commits and sign-off, review, the full
 and the after-merge steps) is in the repository's `CLAUDE.md` and its contributing docs, and in troupe-run/infrastructure's
 [docs/development-workflow.md](https://github.com/troupe-run/infrastructure/blob/main/docs/development-workflow.md).
 Read the repository's `CLAUDE.md` before you start, and follow those docs where this skill is silent. When this skill
-and a repository's docs disagree, the docs win: tell the orchestrator with a `finding`.
+and a repository's docs disagree on how to do the work, the docs win: tell the orchestrator with a `finding`. The
+**format of your messages** is the contract's, whatever a repository's docs show: if they say to send `needs:` or
+"ready to merge", send `blocked` or `ready to queue` instead, and report the difference as a `finding`.
 
 ## Who decides what
 
@@ -38,9 +40,12 @@ and a repository's docs disagree, the docs win: tell the orchestrator with a `fi
   permission check refuses, merges, queueing, closing or reopening pull requests, deletes, and resolving decision
   threads. Never take another command or API to get round a refusal, unless the workflow doc names that route as
   allowed. Send the orchestrator a `blocked` event with the exact command and a link to what it acts on.
-- Yours, where the repository's docs grant them: marking your own pull request ready once its review is clean, and
-  force-pushing your own pull request's branch with a lease on its full SHA. The docs say how; a guard prints the
-  exact command when it refuses one.
+- Yours, where the repository's docs grant them: marking your own pull request ready once its review is clean
+  (archive the OpenSpec change first, when no task waits on CI), and force-pushing your own pull request's branch
+  with a lease on its full SHA. The docs say how; a guard prints the exact command when it refuses one.
+- To wait for a review, a push, a merge or CI, use `gh event listen` rather than polling, where the guard allows it.
+  The guard runs from your worktree's own copy, so a branch older than the guard's change that allows it refuses it:
+  poll instead, and don't rebase only for this.
 
 ## Talking to the owner: through the orchestrator
 
@@ -72,10 +77,10 @@ Keep messages short. Put long material in a file or an issue comment and send th
 - **Take the time a fix needs**, and prove it with tests. Repeat review until a pass finds nothing new. Don't trim
   scope to finish sooner.
 - **The machine is shared** with other sessions. Never generate load yourself to test something (no busy loops, no
-  loops of parallel processes): use the repository's own tool for it, such as troupe's flake hunt, within the limits
-  its docs give, and only while holding the slot.
-- **Leave no processes behind.** Before you report done, check that no test process you started is still running. The
-  orchestrator gives you the patterns to look for if the workspace has any.
+  loops of parallel processes): use the repository's own tool for it, and only while holding the slot. In troupe
+  that's `scripts/flake_hunt.py --load N`, with N of 2 and never more than 4, one hunt at a time.
+- **Leave no processes behind.** Before you report done, check that no test process you started is still running,
+  with the patterns the orchestrator's brief gives you (`pgrep -fl '<pattern>'`).
 - Don't make extra worktrees or start other long-running sessions without telling the orchestrator. Sub-agents for
   review or research are fine.
 - **Never go idle silently.** Before you stop and wait, send the orchestrator a message saying what you're waiting

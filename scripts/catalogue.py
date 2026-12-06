@@ -155,16 +155,21 @@ class _StrictLoader(yaml.SafeLoader):
 MERGE_TAG = "tag:yaml.org,2002:merge"
 
 
-def _refuse_repeats(loader: _StrictLoader, node: yaml.MappingNode) -> None:
+def _refuse_repeats(loader: _StrictLoader, node: yaml.MappingNode, seen: set[int] | None = None) -> None:
     """Refuse a key written twice in this mapping, or in a mapping merged into it. A merged value
-    may be overridden by a key written here, as YAML says, so the two aren't compared."""
+    may be overridden by a key written here, as YAML says, so the two aren't compared. Each node is
+    looked at once, so an anchor that merges itself ends."""
+    seen = set() if seen is None else seen
+    if id(node) in seen:
+        return
+    seen.add(id(node))
     written: set[object] = set()
     for key_node, value_node in node.value:
         if key_node.tag == MERGE_TAG:
             merged = value_node.value if isinstance(value_node, yaml.SequenceNode) else [value_node]
             for item in merged:
                 if isinstance(item, yaml.MappingNode):
-                    _refuse_repeats(loader, item)
+                    _refuse_repeats(loader, item, seen)
             continue
         key = loader.construct_object(key_node, deep=True)
         if not isinstance(key, Hashable):

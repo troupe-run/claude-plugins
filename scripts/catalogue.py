@@ -2,7 +2,8 @@
 # requires-python = ">=3.14"
 # dependencies = ["pyyaml==6.0.3"]
 # ///
-"""Validate the marketplace manifest, each plugin it lists, and every skill's frontmatter.
+"""Validate the marketplace manifest, each plugin it lists, every skill's frontmatter, and a
+plugin's event table with the event lines its Markdown shows.
 
 Usage: uv run scripts/catalogue.py [--root DIR]
 
@@ -78,6 +79,24 @@ COMPATIBILITY_MAX = 500
 
 EXCLUDED_DIRECTORIES = frozenset({".git", "openspec"})
 """Top-level directories whose SKILL.md files aren't skills (design D6)."""
+
+EVENT_TABLE = Path("contract") / "events.json"
+"""A plugin's event table: the messages its skills exchange (the skills-plugins change, design D9)."""
+EVENT_TABLE_KEYS = frozenset({"version", "handlings", "events", "replies"})
+EVENT_TABLE_REQUIRED = ("version", "handlings", "events")
+HANDLINGS = ("act", "raise", "hold", "ignore")
+EVENT_KEYS = frozenset({"from", "handling", "meaning"})
+EVENT_SENDERS = ("worker", "tooling")
+REPLY_KEYS = frozenset({"from", "meaning"})
+REPLY_SENDERS = ("orchestrator",)
+
+EVENT_LINE_ISSUE = re.compile(r"(?:(?:[a-z0-9][a-z0-9-]*/)?[a-z][a-z0-9-]*|<repo>)?#(?:<n>|[0-9]+) ")
+"""What starts an event line in a code span: an issue (`#<n>`, `#12`, `<repo>#<n>`, `infrastructure#489`,
+`troupe-run/infrastructure#489`) and a space."""
+PLACEHOLDER = re.compile(r"<[^<>`]+>")
+FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
+BACKTICKS = re.compile(r"`+")
+PARAGRAPH_BREAK = re.compile(r"\n[ \t]*\n")
 
 
 # --- Problems -------------------------------------------------------------------------------------
@@ -294,7 +313,8 @@ def check_entries(root: Path, shown: str, entries: Sequence[object], report: Rep
         _check_entry_fields(shown, where, entry, report)
         directory = _check_source(root, shown, where, entry, report)
         if directory is not None:
-            check_plugin_manifest(root, directory, name, report)
+            check_plugin_manifest(root, directory, name, report, entry.get("version"))
+            check_event_table(root, directory, report)
 
 
 def _check_entry_name(shown: str, where: str, entry: Mapping[str, object], report: Report) -> str | None:
@@ -361,9 +381,13 @@ def _check_source(root: Path, shown: str, where: str, entry: Mapping[str, object
     return directory
 
 
-def check_plugin_manifest(root: Path, directory: Path, name: str | None, report: Report) -> None:
+def check_plugin_manifest(
+    root: Path, directory: Path, name: str | None, report: Report, entry_version: object = None
+) -> None:
     """The plugin's plugin.json, if it has one. With no valid entry name (already reported), its keys
-    are still checked, but its name has nothing to match."""
+    are still checked, but its name has nothing to match. When the entry and plugin.json both give a
+    version, they must agree: Claude Code reads plugin.json's, so a different entry version would
+    mislead (the skills-plugins change, design D11)."""
     path = directory / PLUGIN_MANIFEST
     if not path.is_file():
         return
@@ -386,9 +410,218 @@ def check_plugin_manifest(root: Path, directory: Path, name: str | None, report:
             "use one name in both",
         )
     _check_optional_strings(shown, "", data, ("description", "version", "license"), report)
+    version = data.get("version")
+    if isinstance(version, str) and isinstance(entry_version, str) and version != entry_version:
+        report.add(
+            shown,
+            "version",
+            f"is {version!r}, but the marketplace lists this plugin at {entry_version!r}",
+            "give both the same version",
+        )
     keywords = data.get("keywords")
     if "keywords" in data and not (isinstance(keywords, list) and all(isinstance(k, str) for k in keywords)):
         report.add(shown, "keywords", "isn't an array of strings", "make it one, or remove it")
+
+
+# --- Event tables ---------------------------------------------------------------------------------
+
+
+def check_event_table(root: Path, directory: Path, report: Report) -> None:
+    """The plugin's contract/events.json, if it has one, and every event line its Markdown shows."""
+    path = directory / EVENT_TABLE
+    if not path.is_file():
+        return
+    shown = path.relative_to(root.resolve()).as_posix()
+    data = read_json(path, shown, report)
+    if data is None:
+        return
+    if not isinstance(data, dict):
+        report.add(shown, "json", "isn't a JSON object", 'make it an object with "version", "handlings" and "events"')
+        return
+    report.unknown_keys(shown, "", data, EVENT_TABLE_KEYS)
+    for key in EVENT_TABLE_REQUIRED:
+        if key not in data:
+            report.add(shown, key, "is missing", f"add {key!r}, as the catalogue-validation spec describes")
+    version = data.get("version")
+    if "version" in data and not (type(version) is int and version == 1):
+        report.add(shown, "version", f"is {version!r}, not 1", "set it to the number 1")
+    _check_handlings(shown, data.get("handlings"), "handlings" in data, report)
+    events = _check_messages(shown, data, "events", EVENT_KEYS, EVENT_SENDERS, report)
+    replies = _check_messages(shown, data, "replies", REPLY_KEYS, REPLY_SENDERS, report)
+    for name in sorted(events & replies):
+        report.add(
+            shown,
+            f"replies[{name!r}]",
+            "is also an event, so an event line naming it could be read two ways",
+            "give the reply a name no event has",
+        )
+    names = events | replies
+    for document in event_documents(directory):
+        check_event_lines(root, document, names, report)
+
+
+def _check_handlings(shown: str, handlings: object, present: bool, report: Report) -> None:
+    if not present:
+        return
+    if not isinstance(handlings, dict):
+        report.add(shown, "handlings", "isn't an object", f"make it an object naming {', '.join(HANDLINGS)}")
+        return
+    for name in HANDLINGS:
+        if name not in handlings:
+            report.add(shown, f"handlings[{name!r}]", "is missing", "add it, saying what the orchestrator does")
+        elif not _text(handlings[name]):
+            report.add(shown, f"handlings[{name!r}]", "isn't a non-empty string", "say what the orchestrator does")
+    for name in handlings:
+        if name not in HANDLINGS:
+            report.add(
+                shown,
+                f"handlings[{name!r}]",
+                f"isn't a handling; the handlings are {', '.join(HANDLINGS)}",
+                "remove it, or correct its spelling",
+            )
+
+
+def _check_messages(
+    shown: str,
+    data: Mapping[str, object],
+    group: str,
+    keys: frozenset[str],
+    senders: Sequence[str],
+    report: Report,
+) -> set[str]:
+    """The names of the group's well-named messages, after reporting each fault in the group."""
+    if group not in data:
+        return set()
+    messages = data[group]
+    if not isinstance(messages, dict):
+        report.add(shown, group, "isn't an object", "make it an object from each name to its definition")
+        return set()
+    if group == "events" and not messages:
+        report.add(shown, group, "is empty", "define the events the skills send")
+    names: set[str] = set()
+    for name, message in messages.items():
+        where = f"{group}[{name!r}]"
+        if not name.strip() or name != name.strip() or "`" in name:
+            report.add(shown, where, "isn't a usable name", "give it a name with no backtick or edge spaces")
+            continue
+        names.add(name)
+        if not isinstance(message, dict):
+            report.add(shown, where, "isn't an object", f"make it an object with {', '.join(sorted(keys))}")
+            continue
+        report.unknown_keys(shown, f"{where}.", message, keys)
+        for key in sorted(keys):
+            if key not in message:
+                report.add(shown, f"{where}.{key}", "is missing", f"add {key!r}")
+        sender = message.get("from")
+        if "from" in message and sender not in senders:
+            report.add(
+                shown, f"{where}.from", f"is {sender!r}", f"set it to {' or '.join(repr(s) for s in senders)}"
+            )
+        if "handling" in keys and "handling" in message and message["handling"] not in HANDLINGS:
+            report.add(
+                shown,
+                f"{where}.handling",
+                f"is {message['handling']!r}; the handlings are {', '.join(HANDLINGS)}",
+                "use one of them",
+            )
+        if "meaning" in message and not _text(message["meaning"]):
+            report.add(shown, f"{where}.meaning", "isn't a non-empty string", "say what the message means")
+    return names
+
+
+def _text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def event_documents(directory: Path) -> list[Path]:
+    """The plugin's Markdown files, whose event lines are checked against its event table."""
+    return sorted(path for path in directory.rglob("*.md") if path.is_file())
+
+
+def without_fences(text: str) -> str:
+    """The text with every fenced code block's lines blanked, keeping the line numbers."""
+    lines = text.split("\n")
+    fence: str | None = None
+    for index, line in enumerate(lines):
+        match = FENCE.match(line)
+        if fence is None:
+            if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+                fence = match.group(1)
+                lines[index] = ""
+        else:
+            closes = (
+                match is not None
+                and match.group(1)[0] == fence[0]
+                and len(match.group(1)) >= len(fence)
+                and not match.group(2).strip()
+            )
+            if closes:
+                fence = None
+            lines[index] = ""
+    return "\n".join(lines)
+
+
+def code_spans(text: str) -> Iterator[tuple[int, str]]:
+    """Each inline code span's offset and content, as CommonMark reads them: a run of backticks
+    closed by the next run of the same length, within one paragraph, line endings read as spaces. A
+    backtick after an odd number of backslashes is escaped; after an even number, it isn't. Indented
+    code blocks and fences inside block quotes aren't recognised (the skills-plugins change, design
+    D9)."""
+    position = 0
+    while (opening := BACKTICKS.search(text, position)) is not None:
+        escape = opening.start()
+        while escape > 0 and text[escape - 1] == "\\":
+            escape -= 1
+        length = len(opening.group())
+        if (opening.start() - escape) % 2:
+            # An odd run of backslashes escapes the first backtick; the rest of the run may open a span.
+            length -= 1
+            if length == 0:
+                position = opening.end()
+                continue
+        closing = re.compile(f"(?<!`)`{{{length}}}(?!`)").search(text, opening.end())
+        if closing is None or PARAGRAPH_BREAK.search(text, opening.end(), closing.start()):
+            position = opening.end()
+            continue
+        content = text[opening.end() : closing.start()].replace("\n", " ")
+        if content.startswith(" ") and content.endswith(" ") and content.strip():
+            content = content[1:-1]
+        yield opening.start(), content
+        position = closing.end()
+
+
+def check_event_lines(root: Path, path: Path, names: set[str], report: Report) -> None:
+    shown = path.relative_to(root.resolve()).as_posix()
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        report.add(shown, "file", f"can't be read ({error})", "make it a readable UTF-8 file")
+        return
+    text = without_fences(text)
+    for offset, content in code_spans(text):
+        issue = EVENT_LINE_ISSUE.match(content)
+        if issue is None:
+            continue
+        rest = content[issue.end() :]
+        if rest == "" or PLACEHOLDER.match(rest) or _names_a_message(rest, names):
+            continue
+        report.add(
+            shown,
+            f"line {text.count(chr(10), 0, offset) + 1}",
+            f"`{content}` names no message the event table defines",
+            "start it with one of "
+            + (", ".join(f"`{name}`" for name in sorted(names)) or "the table's names (it defines none)")
+            + ", or with a placeholder in angle brackets",
+        )
+
+
+def _names_a_message(rest: str, names: set[str]) -> bool:
+    """Whether the text after the issue is the longest defined name it starts with, then its end or `: `."""
+    matches = [name for name in names if rest.startswith(name)]
+    if not matches:
+        return False
+    after = rest[len(max(matches, key=len)) :]
+    return after == "" or after.startswith(": ")
 
 
 # --- Skills ---------------------------------------------------------------------------------------
@@ -593,6 +826,9 @@ def inputs(root: Path) -> list[Path]:
             source = entry.get("source") if isinstance(entry, dict) else None
             if isinstance(source, str):
                 files.append(root / source / PLUGIN_MANIFEST)
+                table = root / source / EVENT_TABLE
+                if table.is_file():
+                    files.extend([table, *event_documents(root / source)])
     return [*files, *skill_files(root)]
 
 

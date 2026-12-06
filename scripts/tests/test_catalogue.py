@@ -237,6 +237,21 @@ class PluginEntryTests(Fixture):
         self.assertIn("plugins[0].name: 'Bad_X' isn't kebab-case", lines[0])
         self.assertIn("plugins/x/.claude-plugin/plugin.json: bogus: isn't a key this file takes", lines[1])
 
+    def test_an_entry_version_that_differs_from_plugin_json_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "version": "0.2.0"}))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": "0.1.0"}]})
+        self.assert_only(
+            "plugins/x/.claude-plugin/plugin.json: version: is '0.2.0', but the marketplace lists this plugin at "
+            "'0.1.0'. Fix: give both the same version."
+        )
+
+    def test_an_entry_version_that_matches_plugin_json_is_valid(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "version": "0.1.0"}))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": "0.1.0"}]})
+        self.assert_only()
+
     def test_inputs_reads_a_manifest_whose_plugins_isnt_an_array_without_failing(self) -> None:
         self.write_manifest({**VALID_MANIFEST, "plugins": None})
         self.assertEqual(catalogue.inputs(self.root), [self.root / ".claude-plugin/marketplace.json"])
@@ -427,6 +442,271 @@ class SkillFrontmatterTests(Fixture):
     def test_a_description_yaml_reads_as_a_date_is_reported_as_not_a_string(self) -> None:
         self.write_skill("skills/tidy", "name: tidy\ndescription: 2024-01-01\n")
         self.assert_only("skills/tidy/SKILL.md: description: isn't a string (YAML read it as date). Fix: quote it.")
+
+
+def event_table(**changes: object) -> dict[str, object]:
+    """A valid event table with two events and a reply, changed by the given top-level keys."""
+    table: dict[str, object] = {
+        "version": 1,
+        "handlings": {name: f"What {name} does." for name in ("act", "raise", "hold", "ignore")},
+        "events": {
+            "slot: request": {"from": "worker", "handling": "act", "meaning": "Asks for the slot."},
+            "finding": {"from": "worker", "handling": "hold", "meaning": "Something seen."},
+        },
+        "replies": {"slot: go": {"from": "orchestrator", "meaning": "Gives the slot."}},
+    }
+    table.update(changes)
+    return table
+
+
+TABLE = "plugins/coord/contract/events.json"
+
+
+class EventTableTests(Fixture):
+    """The catalogue-validation scenarios for a plugin's contract/events.json and its event lines."""
+
+    def add_table(self, table: object, document: str = "") -> None:
+        self.add_plugin("coord")
+        self.write(TABLE, table if isinstance(table, str) else json.dumps(table))
+        if document:
+            self.write("plugins/coord/skills/w/README.md", document)
+
+    # --- The table ---
+
+    def test_the_published_event_table_is_valid_and_its_docs_hold_event_lines_the_scan_reads(self) -> None:
+        directory = REPOSITORY / "plugins/troupe-coordination"
+        self.assertIn(directory / "contract/events.json", catalogue.inputs(REPOSITORY))
+        problems, _ = catalogue.validate(REPOSITORY)
+        self.assertEqual([str(problem) for problem in problems], [])
+        # The scan reads real event lines there: with no names defined, each would be reported.
+        report = catalogue.Report()
+        for document in catalogue.event_documents(directory):
+            catalogue.check_event_lines(REPOSITORY, document, set(), report)
+        self.assertGreater(len(report.problems), 5)
+
+    def test_a_well_formed_table_with_defined_event_lines_is_valid(self) -> None:
+        self.add_table(event_table(), "Send `#<n> slot: request`, then `#12 finding: unexpected slot: go`.\n")
+        self.assert_only()
+
+    def test_tooling_is_a_sender_an_event_may_have(self) -> None:
+        events = {"pr changed": {"from": "tooling", "handling": "act", "meaning": "A pull request changed."}}
+        self.add_table(event_table(events=events))
+        self.assert_only()
+
+    def test_an_unknown_handling_names_the_event_and_the_four_handlings(self) -> None:
+        events = {"finding": {"from": "worker", "handling": "later", "meaning": "Something seen."}}
+        self.add_table(event_table(events=events))
+        self.assert_only(
+            f"{TABLE}: events['finding'].handling: is 'later'; the handlings are act, raise, hold, ignore. "
+            "Fix: use one of them."
+        )
+
+    def test_a_missing_meaning_is_named(self) -> None:
+        self.add_table(event_table(events={"finding": {"from": "worker", "handling": "hold"}}))
+        self.assert_only(f"{TABLE}: events['finding'].meaning: is missing. Fix: add 'meaning'.")
+
+    def test_an_empty_meaning_is_refused(self) -> None:
+        self.add_table(event_table(events={"finding": {"from": "worker", "handling": "hold", "meaning": " "}}))
+        self.assert_only(
+            f"{TABLE}: events['finding'].meaning: isn't a non-empty string. Fix: say what the message means."
+        )
+
+    def test_a_name_in_both_events_and_replies_is_refused(self) -> None:
+        replies = {"finding": {"from": "orchestrator", "meaning": "Also a reply."}}
+        self.add_table(event_table(replies=replies))
+        self.assert_only(
+            f"{TABLE}: replies['finding']: is also an event, so an event line naming it could be read two ways. "
+            "Fix: give the reply a name no event has."
+        )
+
+    def test_an_unknown_top_level_key_is_refused(self) -> None:
+        self.add_table(event_table(evnts={}))
+        self.assertEqual(len(self.lines()), 1)
+        self.assertIn(f"{TABLE}: evnts: isn't a key this file takes", self.lines()[0])
+
+    def test_an_unknown_key_in_an_event_or_a_reply_is_refused(self) -> None:
+        events = {"finding": {"from": "worker", "handling": "hold", "meaning": "M.", "urgent": True}}
+        replies = {"slot: go": {"from": "orchestrator", "meaning": "M.", "handling": "act"}}
+        self.add_table(event_table(events=events, replies=replies))
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn(f"{TABLE}: events['finding'].urgent: isn't a key", lines[0])
+        self.assertIn(f"{TABLE}: replies['slot: go'].handling: isn't a key", lines[1])
+
+    def test_a_missing_required_key_is_named(self) -> None:
+        table = event_table()
+        del table["handlings"]
+        self.add_table(table)
+        self.assert_only(
+            f"{TABLE}: handlings: is missing. Fix: add 'handlings', as the catalogue-validation spec describes."
+        )
+
+    def test_an_empty_events_object_is_refused(self) -> None:
+        self.add_table(event_table(events={}, replies={}), "`#12 needs: x`\n")
+        self.assert_only(
+            f"{TABLE}: events: is empty. Fix: define the events the skills send.",
+            "plugins/coord/skills/w/README.md: line 1: `#12 needs: x` names no message the event table defines. "
+            "Fix: start it with one of the table's names (it defines none), or with a placeholder in angle brackets.",
+        )
+
+    def test_a_version_other_than_the_number_1_is_refused(self) -> None:
+        for version, shown in ((2, "2"), (True, "True"), ("1", "'1'")):
+            with self.subTest(version=version):
+                self.add_table(event_table(version=version))
+                self.assert_only(f"{TABLE}: version: is {shown}, not 1. Fix: set it to the number 1.")
+
+    def test_a_handling_left_out_or_added_is_named(self) -> None:
+        handlings = {"act": "A.", "raise": "R.", "hold": "H.", "later": "L."}
+        self.add_table(event_table(handlings=handlings))
+        self.assert_only(
+            f"{TABLE}: handlings['ignore']: is missing. Fix: add it, saying what the orchestrator does.",
+            f"{TABLE}: handlings['later']: isn't a handling; the handlings are act, raise, hold, ignore. "
+            "Fix: remove it, or correct its spelling.",
+        )
+
+    def test_a_handling_whose_text_isnt_a_string_is_refused(self) -> None:
+        self.add_table(event_table(handlings={"act": "A.", "raise": "R.", "hold": "H.", "ignore": 1}))
+        self.assert_only(
+            f"{TABLE}: handlings['ignore']: isn't a non-empty string. Fix: say what the orchestrator does."
+        )
+
+    def test_a_group_that_isnt_an_object_is_refused(self) -> None:
+        for key in ("handlings", "events", "replies"):
+            with self.subTest(key=key):
+                self.add_table(event_table(**{key: []}))
+                self.assertIn(f"{TABLE}: {key}: isn't an object.", self.lines()[0])
+
+    def test_a_message_that_isnt_an_object_is_refused(self) -> None:
+        self.add_table(event_table(events={"finding": "Something seen."}))
+        self.assertIn(f"{TABLE}: events['finding']: isn't an object.", self.lines()[0])
+
+    def test_a_table_that_isnt_an_object_is_refused(self) -> None:
+        self.add_table("[]")
+        self.assertIn(f"{TABLE}: json: isn't a JSON object.", self.lines()[0])
+
+    def test_a_table_that_isnt_json_is_reported(self) -> None:
+        self.add_table("{")
+        self.assertIn(f"{TABLE}: json: isn't valid JSON", self.lines()[0])
+
+    def test_a_repeated_key_in_the_table_is_refused(self) -> None:
+        self.add_table('{"version": 1, "version": 1, "handlings": {}, "events": {}}')
+        self.assert_only(f"{TABLE}: version: appears twice in one of the file's objects. Fix: keep one.")
+
+    def test_an_event_or_reply_from_the_wrong_sender_is_refused(self) -> None:
+        events = {"finding": {"from": "orchestrator", "handling": "hold", "meaning": "M."}}
+        replies = {"slot: go": {"from": "worker", "meaning": "Gives the slot."}}
+        self.add_table(event_table(events=events, replies=replies))
+        self.assert_only(
+            f"{TABLE}: events['finding'].from: is 'orchestrator'. Fix: set it to 'worker' or 'tooling'.",
+            f"{TABLE}: replies['slot: go'].from: is 'worker'. Fix: set it to 'orchestrator'.",
+        )
+
+    def test_a_name_with_a_backtick_or_edge_spaces_is_refused(self) -> None:
+        for name in ("a`b", " finding", ""):
+            with self.subTest(name=name):
+                self.add_table(event_table(events={name: {"from": "worker", "handling": "hold", "meaning": "M."}}))
+                self.assertEqual(
+                    self.lines(),
+                    [
+                        f"{TABLE}: events[{name!r}]: isn't a usable name. "
+                        "Fix: give it a name with no backtick or edge spaces."
+                    ],
+                )
+
+    # --- Event lines ---
+
+    def test_an_old_event_name_is_reported_with_its_file_and_line(self) -> None:
+        self.add_table(event_table(), "Intro.\n\nSend `#<n> needs: <command>` to the owner.\n")
+        self.assert_only(
+            "plugins/coord/skills/w/README.md: line 3: `#<n> needs: <command>` names no message the event table "
+            "defines. Fix: start it with one of `finding`, `slot: go`, `slot: request`, or with a placeholder in "
+            "angle brackets."
+        )
+
+    def test_a_defined_name_followed_by_a_detail_is_valid(self) -> None:
+        self.add_table(event_table(), "`#<n> finding: unexpected slot: go`\n")
+        self.assert_only()
+
+    def test_the_longest_defined_name_decides_not_a_shorter_one(self) -> None:
+        events = {
+            "slot": {"from": "worker", "handling": "act", "meaning": "M."},
+            "slot: request": {"from": "worker", "handling": "act", "meaning": "M."},
+        }
+        self.add_table(event_table(events=events, replies={}), "`#12 slot: request`\n\n`#12 slot: requested`\n")
+        # `slot` followed by `: requested` would pass under any-match; the longest name, `slot: request`, doesn't.
+        lines = self.lines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("line 3: `#12 slot: requested` names no message", lines[0])
+
+    def test_a_span_wrapped_onto_a_second_line_is_read_whole(self) -> None:
+        self.add_table(event_table(), "First line `#<n> needs:\n<command>` wraps.\n")
+        lines = self.lines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn("line 1: `#<n> needs: <command>` names no message", lines[0])
+
+    def test_a_placeholder_and_a_bare_issue_are_not_event_lines(self) -> None:
+        self.add_table(event_table(), "`#<n> <event>: <detail>`, `#<n> ` and `<repo>#<n> <event>`.\n")
+        self.assert_only()
+
+    def test_an_unclosed_angle_bracket_is_not_a_placeholder(self) -> None:
+        self.add_table(event_table(), "`#12 <oops`\n")
+        self.assertIn("`#12 <oops` names no message", self.lines()[0])
+
+    def test_an_issue_with_no_space_after_it_is_not_an_event_line(self) -> None:
+        self.add_table(event_table(), "See `troupe#643` and `#12`.\n")
+        self.assert_only()
+
+    def test_a_repository_qualified_issue_is_an_event_line(self) -> None:
+        for issue in ("infrastructure#489", "troupe-run/infrastructure#489"):
+            with self.subTest(issue=issue):
+                self.add_table(event_table(), f"`{issue} blocked: x`\n")
+                self.assertIn(f"`{issue} blocked: x` names no message", self.lines()[0])
+
+    def test_a_fenced_block_is_not_scanned_and_lines_after_it_keep_their_numbers(self) -> None:
+        self.add_table(event_table(), "~~~text\n`#<n> needs: x`\n~~~\n\n`#<n> needs: y`\n")
+        self.assertEqual(len(self.lines()), 1)
+        self.assertIn("README.md: line 5: `#<n> needs: y`", self.lines()[0])
+
+    def test_a_fence_line_with_an_info_string_doesnt_close_a_fence(self) -> None:
+        self.add_table(event_table(), "```\nshown\n```python\n`#12 needs: x`\n```\n")
+        self.assert_only()
+
+    def test_an_escaped_backtick_opens_no_span(self) -> None:
+        self.add_table(event_table(), "Use \\`#12 x\\` literally.\n")
+        self.assert_only()
+
+    def test_an_escaped_backslash_leaves_the_backtick_after_it_opening_a_span(self) -> None:
+        self.add_table(event_table(), "A path \\\\`#12 needs: x` here.\n")
+        self.assertIn("line 1: `#12 needs: x` names no message", self.lines()[0])
+
+    def test_the_rest_of_a_run_after_an_escaped_backtick_still_opens_a_span(self) -> None:
+        self.add_table(event_table(), "A literal \\``#12 needs: x` here.\n")
+        self.assertIn("line 1: `#12 needs: x` names no message", self.lines()[0])
+
+    def test_a_backtick_line_whose_info_string_has_a_backtick_opens_no_fence(self) -> None:
+        self.add_table(event_table(), "```x`y\n\n`#12 needs: x`\n")
+        self.assertIn("line 3: `#12 needs: x` names no message", self.lines()[0])
+
+    def test_a_whitespace_only_line_ends_a_span_s_paragraph(self) -> None:
+        self.add_table(event_table(), "A stray ` here.\n  \nThen `#12 needs: x`.\n")
+        self.assertIn("line 3: `#12 needs: x` names no message", self.lines()[0])
+
+    def test_a_plugin_without_a_table_has_no_event_lines_checked(self) -> None:
+        self.add_plugin("coord")
+        self.write("plugins/coord/README.md", "`#<n> needs: x`\n")
+        self.assert_only()
+
+    def test_inputs_lists_the_table_and_the_plugins_markdown(self) -> None:
+        self.add_table(event_table(), "`#<n> finding`\n")
+        self.assertEqual(
+            catalogue.inputs(self.root),
+            [
+                self.root / ".claude-plugin/marketplace.json",
+                self.root / "plugins/coord/.claude-plugin/plugin.json",
+                self.root / TABLE,
+                self.root / "plugins/coord/skills/w/README.md",
+            ],
+        )
 
 
 if __name__ == "__main__":

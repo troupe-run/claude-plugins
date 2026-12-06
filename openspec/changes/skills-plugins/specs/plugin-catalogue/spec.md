@@ -9,7 +9,11 @@ enables them.
 
 ### Requirement: The marketplace lists two plugins
 `.claude-plugin/marketplace.json` SHALL list `troupe-coordination` and `troupe-decisions`, each with a `source` under
-`./plugins/` and a description.
+`./plugins/`, a description, and a `version` equal to its `plugin.json`'s, starting at `0.1.0`.
+
+#### Scenario: The starting versions
+- **WHEN** the manifest and each `plugin.json` are read
+- **THEN** both plugins are at `0.1.0` in both places
 
 #### Scenario: Installing by name
 - **WHEN** a repository enables `troupe-coordination@troupe-run` and `troupe-decisions@troupe-run`

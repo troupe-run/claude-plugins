@@ -54,7 +54,9 @@ uv run scripts/check.py
 ```
 
 It runs its own tests and validates the marketplace manifest, every plugin it lists and every skill's frontmatter
-(`scripts/catalogue.py`). A failure prints `check: <gate> failed` and what to fix.
+(`scripts/catalogue.py`). It also checks that a plugin's entry and its `plugin.json` give the same `version`, that a
+plugin's `contract/events.json` is well formed, and that every event line the plugin's Markdown shows names an event
+or reply that table defines. A failure prints `check: <gate> failed` and what to fix.
 
 Every change follows the path in the org's
 [contributing guide](https://github.com/troupe-run/.github/blob/main/CONTRIBUTING.md): an issue, an OpenSpec change on

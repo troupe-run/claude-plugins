@@ -12,21 +12,21 @@
 
 ## 2. The check
 
-- [ ] 2.1 Write `scripts/check.py` (design D1, D7, D11): gates, failure line, arguments, `QUALITY_GATES_LEG`,
+- [x] 2.1 Write `scripts/check.py` (design D1, D7, D11): gates, failure line, arguments, `QUALITY_GATES_LEG`,
   `--delivery`, optional quality gates and hook activation.
-- [ ] 2.2 Tests in `scripts/tests/test_check.py`, one per quality-check scenario, with gates injected and stand-in
+- [x] 2.2 Tests in `scripts/tests/test_check.py`, one per quality-check scenario, with gates injected and stand-in
   `guard.py` and `quality_gates.py`. Verify: `uv run scripts/check.py` passes, and `--scope docs` and
   `--delivery --base x` are refused before any gate.
-- [ ] 2.3 Add `scripts/check-paths.toml` (design D9) and its tests: the declaration's shape, no file the catalogue reads
+- [x] 2.3 Add `scripts/check-paths.toml` (design D9) and its tests: the declaration's shape, no file the catalogue reads
   matches a skip entry, and the `guard.check_scope` test that's skipped until the guard is delivered.
-- [ ] 2.4 Add `quality-gates.toml` (design D8) and its test.
-- [ ] 2.5 Add `.gitignore` for Python's caches.
+- [x] 2.4 Add `quality-gates.toml` (design D8) and its test.
+- [x] 2.5 Add `.gitignore` for Python's caches.
 
 ## 3. CI and docs
 
-- [ ] 3.1 Add `.github/workflows/ci.yml` (design D10), and a test that reads it: job `check`, the triggers, the draft
+- [x] 3.1 Add `.github/workflows/ci.yml` (design D10), and a test that reads it: job `check`, the triggers, the draft
   condition, one `run` step that is the check.
-- [ ] 3.2 Update README.md and add CLAUDE.md (design D12, contributing spec), and a test that each states what the
+- [x] 3.2 Update README.md and add CLAUDE.md (design D12, contributing spec), and a test that each states what the
   contributing spec requires.
 
 ## 4. Verification

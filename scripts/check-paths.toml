@@ -1,0 +1,12 @@
+# What a change to these paths needs from scripts/check.py. Read by scripts/guard.py before each commit, once the
+# guard is delivered from troupe-run/infrastructure. A path in no group needs the full check. This file is this
+# repository's own; it isn't delivered. Changing it runs the full check. CI ignores it and always runs the full check.
+version = 1
+
+# No gate reads these: OpenSpec's changes and specs (the catalogue validation leaves openspec/ out of its walk), and
+# the contributor docs. .claude/ and .agents/ aren't skipped: they hold skills the catalogue validation checks.
+# scripts/tests/test_check_paths.py fails if a file the validation reads matches an entry here (design D9).
+[skip]
+paths = ["openspec/**", "CLAUDE.md", "README.md"]
+
+# No scopes: the full check takes a few seconds.

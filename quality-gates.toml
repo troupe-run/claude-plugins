@@ -1,0 +1,28 @@
+# The merge gates' thresholds for claude-plugins (troupe-run/infrastructure spec: quality-gates). scripts/quality_gates.py,
+# delivered from infrastructure, reads it strictly: an unknown key or a wrong type fails the check, and so does a missing
+# file. It isn't delivered: these are this repository's own. The limits are website's and infrastructure's (owner,
+# 2026-11-18 and 2026-11-19).
+version = 1
+
+# No [coverage] and no [mutation]: the marketplace holds JSON and Markdown, and coverage and mutation testing are off
+# for it (owner, 2026-12-06, troupe-run/infrastructure#494).
+
+# Cyclomatic complexity (lizard) of each function a change adds or edits: above the limit, it may not be new or more
+# complex than before.
+[complexity]
+block_above = 25
+languages = ["python"]
+exclude = ["scripts/tests/**"]
+
+# A pull request that changes a listed lock file fails on an advisory of these severities that has a fix. There's no
+# lock file yet: list one here when one is added.
+[audit]
+lock_files = []
+block = ["high", "critical"]
+
+# The size of each text file the work adds or changes: above block_above, it may not be new or bigger than before;
+# above warn_above it's noted. A review reads every changed file whole. Archived changes aren't reviewed as code.
+[size]
+block_above = 49152
+warn_above = 32768
+exclude = ["openspec/changes/archive/**"]

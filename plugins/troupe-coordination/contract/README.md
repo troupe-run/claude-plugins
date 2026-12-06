@@ -36,20 +36,27 @@ message's text for the owner.
 
 ## The events and their handling
 
-[events.json](events.json) is the one place the events and their default handling are defined. Each event has one
-handling:
+[events.json](events.json) is the one place the events, what each means, and their default handling are defined.
+This section adds the rules every handling follows. Each event has one handling, which decides **how the owner hears
+of it**:
 
 | Handling | What the orchestrator does |
 | --- | --- |
 | `act` | Deals with it itself, and involves the owner only if that work turns up something the owner must decide or do. |
 | `raise` | Tells the owner now, even mid-topic: one line saying what it is, and asking whether to switch to it. |
 | `hold` | Notes it with the time and a one-line gist, and brings it to the owner when the current topic is done. |
-| `ignore` | Reads it and does nothing with it. |
+| `ignore` | Reads it and tells the owner nothing. |
 
-Whatever the handling, something that will cost the owner if it waits (a pull request dropped from the queue, a
-destructive surprise) is raised now, and the orchestrator says that it went past the event's handling and why.
-
-`raise` may also call `notify-owner`, when the owner may be away from the conversation.
+- **The routine work always happens.** What an event's meaning in [events.json](events.json) says the orchestrator
+  does (record a worker as started, queue a slot request and reply `go`, check whether auto-merge took a pull request,
+  read a pull request's new state) is done whatever the handling. The handling changes only whether, when and how the
+  owner hears of it. The one exception is `remove`: the orchestrator removes a worktree on its own only when
+  `ready to remove` is handled `act`; under any other handling it asks the owner first, or (under `ignore`) leaves it.
+- **Costly things are raised now.** Whatever the handling, something that will cost the owner if it waits (a pull
+  request dropped from the queue, a destructive surprise) is raised now, and the orchestrator says it went past the
+  event's handling, and why.
+- **`raise` and `notify-owner`.** Under `raise`, the orchestrator also calls `notify-owner` when the owner hasn't
+  answered in the conversation since the last thing it raised.
 
 Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocked`, `ready to queue`, `finding` and
 `ready to remove`. The tooling sends `needs attention` and `pr changed`, through `watch`.
@@ -59,7 +66,9 @@ Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocke
 - A message that starts `Owner decision (YYYY-MM-DD):` is the owner's decision, quoted. The worker acts on it as if
   the owner had said it in the worker's own session. The orchestrator never sends one for something the owner didn't
   say.
-- `go`, in reply to `slot: request`, gives the worker the slot.
+- `#<n> slot: go`, in reply to that worker's `slot: request`, gives it the slot. It names the worker's issue, so a
+  late or misdirected one can be told apart: a worker acts on a `slot: go` only for its own issue and only while its
+  request is open (sent, and no `slot: done` since). Any other is an error the worker reports back.
 - Anything else is information and coordination: merge order, another session's findings, the orchestrator's new
   name. The worker weighs it, and asks through the orchestrator if it conflicts with its task.
 
@@ -96,9 +105,9 @@ runs in:
   absent. The orchestrator tells
   the owner what's wrong (the entry, its value, what's valid, and how to fix it), and handles no worker message until
   the file is fixed or the owner says to run on the defaults for this session.
-- **An override can stall the protocol.** Setting `ack`, `slot: request` or `slot: done` to `hold` or `ignore` means
-  workers aren't recorded as started, or the slot queue stops moving. It's allowed, but when the orchestrator starts
-  it warns the owner about each such override.
+- **An override can hide what the owner must answer.** Setting `question`, `blocked`, `ready to queue` or
+  `needs attention` to `ignore` means the owner never hears of something only they can settle, and the worker waits
+  for ever. It's allowed, but when the orchestrator starts it warns the owner about each such override.
 
 ## Operations
 
@@ -107,7 +116,8 @@ A tooling plugin implements these eight operations. The orchestrator uses them; 
 | Operation | Takes | Does |
 | --- | --- | --- |
 | `launch` | a repository, a worktree name, a branch, the issue(s), the worker's arguments | Makes a worktree on a new branch from the repository's base branch, and starts a session in it whose first prompt is `/troupe-coordination:worker <arguments>`. The arguments are `orchestrator=<name> issue=<ref> <task>`: `launch` adds the skill's name, so the orchestrator never puts it in the arguments. Returns the worker's id and the worktree's path. |
-| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state: `working`, `idle`, `waiting` (a person is needed in that session, such as a permission prompt or trust dialog) or `ended`. |
+| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state: `working`, `idle`, `waiting` (a person is needed in that session, such as a permission prompt or trust dialog) or `ended`. A tool with other
+states maps each to one of these four; any it calls "blocked" or "needs input" is `waiting`. |
 | `read` | a worker, how many turns | Returns the worker's latest turns. |
 | `send` | a worker, a message | Delivers a message to the worker, and says whether it was delivered now or queued. |
 | `remove` | a worker | Ends the worker's session if it's still open, removes its worktree and deletes its branch. The orchestrator checks the preconditions first (below). |
@@ -138,12 +148,12 @@ and then lists each of the eight operations, with the command or tool call that 
 | --- | --- |
 | `launch` | `git -C <clone> fetch origin`, then `git -C <clone> worktree add -b <branch> <path> origin/<base>`. The orchestrator then gives the owner the command to start the worker, to run in a new terminal: `cd <path> && claude '/troupe-coordination:worker <arguments>'`, with the arguments single-quoted for the shell (each `'` in them written `'\''`), so no `"`, `$` or backtick in a prompt is expanded. The worker's name for `send` is the `from` of its `ack`. |
 | `list` | `ListAgents` for sessions, and `git -C <clone> worktree list` for worktrees. `ListAgents` tells `working` (busy) from `idle`, and a session it no longer lists has `ended`; it can't report `waiting`. |
-| `read` | None. The orchestrator asks the worker with `send`. A worker that can't answer (no `ack` a few minutes after launch, or no reply) may be waiting on a prompt: the orchestrator asks the owner to look at its session (`focus`). |
+| `read` | None. The orchestrator asks the worker with `send`. A worker that can't answer (no `ack` a few minutes after the owner says they've started it, or no reply) may be waiting on a prompt: the orchestrator asks the owner to look at its session (`focus`). |
 | `send` | `SendMessage` to the worker's name from `ListAgents`. |
 | `remove` | Once the owner has closed the worker's session: `git -C <clone> worktree remove <path>` (never `--force`), then `git -C <clone> branch -D <branch>`. `-D`, because a rebase merge leaves the branch's own commits unmerged in git's eyes: the check that its tip is the merged pull request's head (below) stands in for `-d`'s. |
 | `notify-owner` | None. The orchestrator's own conversation is the only channel. |
 | `focus` | The orchestrator tells the owner which session to switch to, and what's waiting there. |
-| `watch` | For pull requests, `gh event listen --resource <pull request URL> --event <type> --timeout <duration>`, for example the type `com.github.pull_request.state.changed.v1`, where the guard allows it, and polling where it doesn't. For `needs attention`, none: the orchestrator watches for workers that go quiet, as under `read`. |
+| `watch` | For pull requests, `gh event listen --resource <pull request URL> --event <type> --timeout <duration>`, for example the type `com.github.pull_request.state.changed.v1`, run in the background (it blocks until an event or the timeout) so the orchestrator keeps answering the owner. For `needs attention`, none: the orchestrator watches for workers that go quiet, as under `read`. |
 
 ### Before `remove`
 

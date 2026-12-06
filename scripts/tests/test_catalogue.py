@@ -1,0 +1,372 @@
+"""Tests for scripts/catalogue.py: one per catalogue-validation scenario, each on a fixture tree with one fault."""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from collections.abc import Iterator
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import catalogue  # noqa: E402
+
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
+
+VALID_MANIFEST = {"name": "troupe-run", "owner": {"name": "troupe-run"}, "plugins": []}
+
+
+class Fixture(unittest.TestCase):
+    """A temporary repository holding a valid, empty catalogue, which each test breaks one way."""
+
+    def setUp(self) -> None:
+        self._directory = tempfile.TemporaryDirectory()
+        self.root = Path(self._directory.name).resolve()
+        self.write_manifest(VALID_MANIFEST)
+
+    def tearDown(self) -> None:
+        self._directory.cleanup()
+
+    def write(self, relative: str, text: str) -> Path:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def write_manifest(self, data: object) -> None:
+        self.write(".claude-plugin/marketplace.json", json.dumps(data))
+
+    def write_skill(self, directory: str, frontmatter: str, body: str = "Body.\n") -> Path:
+        return self.write(f"{directory}/SKILL.md", f"---\n{frontmatter}---\n{body}")
+
+    def add_plugin(self, name: str, source: str | None = None, manifest: dict[str, object] | None = None) -> None:
+        source = source or f"./plugins/{name}"
+        (self.root / source).mkdir(parents=True, exist_ok=True)
+        if manifest is not None:
+            self.write(f"{source}/.claude-plugin/plugin.json", json.dumps(manifest))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": name, "source": source}]})
+
+    def lines(self) -> list[str]:
+        problems, _ = catalogue.validate(self.root)
+        return [str(problem) for problem in problems]
+
+    def assert_only(self, *expected: str) -> None:
+        self.assertEqual(self.lines(), list(expected))
+
+
+class ReportingTests(Fixture):
+    def test_two_faults_in_two_files_are_both_reported_and_fail_the_run(self) -> None:
+        self.write_manifest({"name": "troupe-run", "plugins": []})
+        self.write_skill("skills/tidy", "name: tidy\ndescription: ''\n")
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith(".claude-plugin/marketplace.json: owner: is missing."))
+        self.assertTrue(lines[1].startswith("skills/tidy/SKILL.md: description: is missing or empty."))
+        with redirect_stdout(io.StringIO()) as out:
+            code = catalogue.main(["--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertEqual(out.getvalue().splitlines()[-1], "catalogue: 2 problems")
+
+    def test_a_valid_catalogue_exits_0_and_says_what_it_checked(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies. Use when untidy.\n")
+        with redirect_stdout(io.StringIO()) as out:
+            code = catalogue.main(["--root", str(self.root)])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.getvalue().splitlines(), ["catalogue: the manifest and 1 skill are valid"])
+
+
+class ManifestTests(Fixture):
+    def test_a_missing_manifest_is_an_error_naming_what_it_must_declare(self) -> None:
+        (self.root / ".claude-plugin/marketplace.json").unlink()
+        self.assert_only(
+            ".claude-plugin/marketplace.json: file: is missing. Fix: add it, declaring \"name\": \"troupe-run\", "
+            'an "owner" with a "name", and "plugins".'
+        )
+
+    def test_a_misspelt_plugins_key_is_unknown_and_plugins_is_missing(self) -> None:
+        self.write_manifest({"name": "troupe-run", "owner": {"name": "troupe-run"}, "plugin": []})
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn(".claude-plugin/marketplace.json: plugin: isn't a key this file takes; it takes ", lines[0])
+        self.assertIn("plugins", lines[0].split("it takes ")[1])
+        self.assertTrue(lines[1].startswith(".claude-plugin/marketplace.json: plugins: is missing."))
+
+    def test_a_repeated_key_is_refused_rather_than_one_value_kept(self) -> None:
+        self.write(
+            ".claude-plugin/marketplace.json",
+            '{"name": "troupe-run", "name": "other", "owner": {"name": "troupe-run"}, "plugins": []}',
+        )
+        self.assert_only(".claude-plugin/marketplace.json: name: appears twice in one object. Fix: keep one.")
+
+    def test_the_published_manifest_with_no_plugins_is_valid(self) -> None:
+        self.assert_only()
+
+    def test_this_repositorys_manifest_is_the_published_one(self) -> None:
+        data = json.loads((REPOSITORY / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["name"], catalogue.MARKETPLACE_NAME)
+        self.assertEqual(data["owner"], {"name": "troupe-run"})
+
+    def test_another_marketplace_name_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "name": "troupe"})
+        lines = self.lines()
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith(".claude-plugin/marketplace.json: name: is 'troupe', but this repository"))
+
+    def test_an_empty_owner_name_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "owner": {"name": " "}})
+        self.assertEqual(len(self.lines()), 1)
+        self.assertIn("owner.name: is missing or empty", self.lines()[0])
+
+    def test_an_unknown_owner_key_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "owner": {"name": "troupe-run", "mail": "x"}})
+        self.assertIn("owner.mail: isn't a key owner takes", self.lines()[0])
+
+    def test_invalid_json_is_reported(self) -> None:
+        self.write(".claude-plugin/marketplace.json", "{")
+        self.assertIn("json: isn't valid JSON", self.lines()[0])
+
+
+class PluginEntryTests(Fixture):
+    def test_a_plugin_from_elsewhere_is_refused(self) -> None:
+        self.write_manifest(
+            {**VALID_MANIFEST, "plugins": [{"name": "x", "source": {"source": "github", "repo": "someone/plugin"}}]}
+        )
+        lines = self.lines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn(
+            "plugins[0].source: isn't a relative path: the marketplace lists only plugins kept in this repository",
+            lines[0],
+        )
+
+    def test_a_source_with_a_dot_dot_segment_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/../../elsewhere"}]})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[0].source: './plugins/../../elsewhere' has a '..' segment. "
+            "Fix: name a directory inside this repository without '..'."
+        )
+
+    def test_a_source_without_dot_slash_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "plugins/x"}]})
+        self.assertIn("doesn't start with './'", self.lines()[0])
+
+    def test_a_missing_plugin_directory_is_named(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "absent", "source": "./plugins/absent"}]})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[0].source: './plugins/absent' isn't a directory. "
+            "Fix: create the plugin's directory, or correct the path."
+        )
+
+    def test_a_link_out_of_the_repository_is_refused(self) -> None:
+        outside = tempfile.TemporaryDirectory()
+        self.addCleanup(outside.cleanup)
+        (self.root / "plugins").mkdir()
+        (self.root / "plugins/out").symlink_to(outside.name, target_is_directory=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "out", "source": "./plugins/out"}]})
+        self.assertIn("leaves the repository", self.lines()[0])
+
+    def test_two_names_for_one_plugin_are_refused(self) -> None:
+        self.add_plugin("troupe-decisions", manifest={"name": "decisions"})
+        self.assert_only(
+            "plugins/troupe-decisions/.claude-plugin/plugin.json: name: is 'decisions', but the marketplace lists "
+            "this plugin as 'troupe-decisions'. Fix: use one name in both."
+        )
+
+    def test_a_matching_plugin_manifest_is_valid(self) -> None:
+        self.add_plugin("troupe-decisions", manifest={"name": "troupe-decisions", "description": "Decisions."})
+        self.assert_only()
+
+    def test_an_unknown_plugin_manifest_key_is_refused(self) -> None:
+        self.add_plugin("troupe-decisions", manifest={"name": "troupe-decisions", "descripton": "x"})
+        self.assertIn("plugin.json: descripton: isn't a key this file takes", self.lines()[0])
+
+    def test_two_entries_with_one_name_are_refused(self) -> None:
+        (self.root / "plugins/a").mkdir(parents=True)
+        (self.root / "plugins/b").mkdir(parents=True)
+        entries = [
+            {"name": "troupe-decisions", "source": "./plugins/a"},
+            {"name": "troupe-decisions", "source": "./plugins/b"},
+        ]
+        self.write_manifest({**VALID_MANIFEST, "plugins": entries})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[1].name: 'troupe-decisions' is already another entry's name. "
+            "Fix: give each plugin its own name."
+        )
+
+    def test_an_entry_name_that_isnt_kebab_case_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "Troupe_X", "source": "./plugins/x"}]})
+        self.assertIn("plugins[0].name: 'Troupe_X' isn't kebab-case", self.lines()[0])
+
+    def test_an_unknown_entry_key_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "tag": []}]})
+        self.assertIn("plugins[0].tag: isn't a key plugins[0] takes", self.lines()[0])
+
+    def test_an_entry_field_of_the_wrong_type_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "strict": "no"}]})
+        self.assertIn("plugins[0].strict: isn't true or false", self.lines()[0])
+
+
+class SkillFrontmatterTests(Fixture):
+    def test_openspecs_generated_skills_in_this_repository_are_valid_and_each_checked_once(self) -> None:
+        files = catalogue.skill_files(REPOSITORY)
+        openspec = [path for path in files if path.parent.name.startswith("openspec-")]
+        self.assertEqual(len(openspec), 6)
+        self.assertEqual(len({path.resolve() for path in openspec}), 6)
+        self.assertTrue(all(path.relative_to(REPOSITORY).parts[0] == ".agents" for path in openspec))
+        problems, _ = catalogue.validate(REPOSITORY)
+        self.assertEqual([str(problem) for problem in problems], [])
+
+    def test_a_link_with_its_targets_name_is_checked_once(self) -> None:
+        self.write_skill(".agents/skills/tidy", "name: tidy\ndescription: Tidies.\n")
+        (self.root / ".claude/skills").mkdir(parents=True)
+        (self.root / ".claude/skills/tidy").symlink_to("../../.agents/skills/tidy", target_is_directory=True)
+        self.assertEqual(len(catalogue.skill_files(self.root)), 1)
+        self.assert_only()
+
+    def test_a_link_named_differently_from_its_target_is_checked_under_its_own_name(self) -> None:
+        self.write_skill(".agents/skills/tidy", "name: tidy\ndescription: Tidies.\n")
+        (self.root / ".claude/skills").mkdir(parents=True)
+        (self.root / ".claude/skills/neat").symlink_to("../../.agents/skills/tidy", target_is_directory=True)
+        self.assert_only(
+            ".claude/skills/neat/SKILL.md: name: is 'tidy', but the skill's directory is 'neat'. "
+            "Fix: make the name and the directory the same."
+        )
+
+    def test_a_link_loop_is_walked_into_once_not_to_the_os_link_limit(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\n")
+        (self.root / "skills/tidy/again").symlink_to("..", target_is_directory=True)
+        walked: list[str] = []
+        real_walk = os.walk
+
+        def counting_walk(*args: object, **kwargs: object) -> Iterator[tuple[str, list[str], list[str]]]:
+            for step in real_walk(*args, **kwargs):  # type: ignore[call-overload]
+                walked.append(step[0])
+                yield step
+
+        with mock.patch.object(catalogue.os, "walk", counting_walk):
+            self.assertEqual(len(catalogue.skill_files(self.root)), 1)
+        # root, .claude-plugin, skills, skills/tidy, and skills/tidy/again (which is skills again, so not
+        # descended). Without the guard, the walk goes on until the OS refuses the path.
+        self.assertEqual(len(walked), 5)
+
+    def test_skill_files_under_git_and_openspec_are_not_skills(self) -> None:
+        self.write(".git/x/SKILL.md", "not a skill")
+        self.write("openspec/changes/x/SKILL.md", "not a skill")
+        self.assertEqual(catalogue.skill_files(self.root), [])
+
+    def test_a_skill_without_frontmatter_is_refused(self) -> None:
+        self.write("skills/tidy/SKILL.md", "# Tidy\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: frontmatter: is missing: the file must start with a '---' line and close the "
+            "frontmatter with another. Fix: add frontmatter with name and description."
+        )
+
+    def test_unclosed_frontmatter_is_refused(self) -> None:
+        self.write("skills/tidy/SKILL.md", "---\nname: tidy\n")
+        self.assertIn("frontmatter: is missing", self.lines()[0])
+
+    def test_frontmatter_that_isnt_a_mapping_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "- a\n- b\n")
+        self.assertIn("frontmatter: isn't a YAML mapping", self.lines()[0])
+
+    def test_invalid_yaml_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: [tidy\n")
+        self.assertIn("frontmatter: isn't valid YAML", self.lines()[0])
+
+    def test_a_repeated_frontmatter_key_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\nname: tidy\ndescription: Tidies.\n")
+        self.assert_only("skills/tidy/SKILL.md: name: appears twice in the frontmatter. Fix: keep one.")
+
+    def test_a_name_that_doesnt_match_its_directory_is_refused(self) -> None:
+        self.write_skill("skills/discuss-decision", "name: discuss\ndescription: Discusses.\n")
+        self.assert_only(
+            "skills/discuss-decision/SKILL.md: name: is 'discuss', but the skill's directory is 'discuss-decision'. "
+            "Fix: make the name and the directory the same."
+        )
+
+    def test_a_name_in_the_wrong_format_is_refused(self) -> None:
+        self.write_skill("skills/Bad_Name", "name: Bad_Name\ndescription: Bad.\n")
+        self.assert_only(
+            "skills/Bad_Name/SKILL.md: name: 'Bad_Name' isn't a skill name: 1 to 64 lowercase letters, digits and "
+            "single hyphens, not starting or ending with a hyphen. Fix: rename it, and its directory to match."
+        )
+
+    def test_names_with_double_or_edge_hyphens_or_over_64_characters_are_refused(self) -> None:
+        for name in ("a--b", "-a", "a-", "a" * 65):
+            with self.subTest(name=name):
+                self.write_skill(f"skills/{name}", f"name: '{name}'\ndescription: D.\n")
+                self.assertIn("isn't a skill name", self.lines()[0])
+                (self.root / f"skills/{name}/SKILL.md").unlink()
+
+    def test_a_missing_name_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "description: Tidies.\n")
+        self.assert_only("skills/tidy/SKILL.md: name: is missing. Fix: add name: tidy.")
+
+    def test_a_description_over_1024_characters_is_refused(self) -> None:
+        self.write_skill("skills/tidy", f"name: tidy\ndescription: {'d' * 1025}\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: description: is 1025 characters, over the limit of 1024. Fix: shorten it."
+        )
+
+    def test_a_description_the_listing_would_cut_is_refused(self) -> None:
+        self.write_skill("skills/tidy", f"name: tidy\ndescription: {'d' * 1000}\nwhen_to_use: {'w' * 600}\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: description: with when_to_use is 1600 characters, over the 1536 Claude Code's "
+            "skill listing keeps. Fix: shorten them."
+        )
+
+    def test_a_folded_description_is_read_as_yaml_reads_it(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: >\n  Tidies things.\n  Use when untidy.\n")
+        self.assert_only()
+
+    def test_a_misspelt_key_is_unknown_and_lists_the_keys_a_skill_takes(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\ndisable-model-invokation: true\n")
+        lines = self.lines()
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(
+            lines[0].startswith("skills/tidy/SKILL.md: disable-model-invokation: isn't a key this file takes; it takes")
+        )
+        self.assertIn("disable-model-invocation", lines[0])
+
+    def test_a_quoted_boolean_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nuser-invocable: 'false'\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: user-invocable: takes true or false. Fix: make it true or false, or remove it."
+        )
+
+    def test_every_claude_code_key_with_a_value_of_its_type_is_valid(self) -> None:
+        self.write_skill(
+            "skills/tidy",
+            "name: tidy\ndescription: Tidies.\nlicense: Apache-2.0\ncompatibility: Requires git.\n"
+            "metadata:\n  author: troupe-run\n  version: '1.0'\nallowed-tools: Bash(git:*) Read\n"
+            "when_to_use: When untidy.\nargument-hint: '[path]'\narguments: [path]\n"
+            "disable-model-invocation: yes\nuser-invocable: true\ndisallowed-tools: [Write]\nmodel: inherit\n"
+            "effort: high\ncontext: fork\nagent: Explore\nbackground: false\nhooks: {}\npaths: 'docs/**'\n"
+            "shell: bash\n",
+        )
+        self.assert_only()
+
+    def test_a_metadata_value_that_isnt_a_string_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  version: 1.0\n")
+        self.assertIn("metadata: takes a mapping of strings to strings", self.lines()[0])
+
+    def test_an_effort_outside_its_values_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\neffort: extreme\n")
+        self.assertIn("effort: takes one of low, medium, high, xhigh, max", self.lines()[0])
+
+    def test_compatibility_over_500_characters_is_refused(self) -> None:
+        self.write_skill("skills/tidy", f"name: tidy\ndescription: Tidies.\ncompatibility: {'c' * 501}\n")
+        self.assertIn("compatibility: takes a string of 1 to 500 characters", self.lines()[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

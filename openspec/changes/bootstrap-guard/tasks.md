@@ -31,12 +31,21 @@
 
 ## 4. Verification
 
-- [ ] 4.1 Run the check with infrastructure's current delivered files copied in over a scratch copy of this branch
+- [x] 4.1 Run the check with infrastructure's current delivered files copied in over a scratch copy of this branch
   (`guard.py`, `quality_gates.py`): `uv run scripts/check.py` and `--delivery` pass, the `check_scope` test runs and
   passes, and complexity and size run. Record the result here.
-- [ ] 4.2 Check that no file on this branch is at a path the guard delivers (website's `.github/guard-delivery.json`
-  list and infrastructure's `tofu/guard_delivery.tf`).
-- [ ] 4.3 Run `quality-gates.toml` through infrastructure's `quality_gates.py` config parser. Record the result.
-- [ ] 4.4 `openspec validate --strict` with OpenSpec 2.0.0, the version the guard's workflow pins.
+  Result (2026-12-06, infrastructure main's `guard.py`, `guard_pytest.py`, `quality_gates.py`, `quality_audit.py`,
+  `runner_capacity.py`, and website's `.github/guard-delivery.json` copied into a clone of this branch): the check
+  activated the hooks, then ran 81 tests with none skipped, complexity, size and the catalogue, all passing; on the leg
+  the audit ran too ("no lock file changed"). `--delivery` passed. Found on the way: `quality_gates.py` imports the
+  delivered `quality_audit.py`, and without `.github/guard-delivery.json` complexity measures `guard.py` itself, so a
+  partial delivery fails. A real delivery writes both.
+- [x] 4.2 Check that no file on this branch is at a path the guard delivers (website's `.github/guard-delivery.json`
+  list and infrastructure's `tofu/guard_delivery.tf`). Result: none of the 25 delivered paths, the mutation report's
+  included, is tracked on this branch.
+- [x] 4.3 Run `quality-gates.toml` through infrastructure's `quality_gates.py` config parser. Record the result.
+  Result: `test_the_delivered_module_reads_it` ran in 4.1's clone and passed: `read_config` accepted it, with no
+  coverage.
+- [x] 4.4 `openspec validate --strict` with OpenSpec 2.0.0, the version the guard's workflow pins. Result: passed.
 - [ ] 4.5 Claude's review of the branch diff (by hand, since the review workflow isn't delivered yet); act on each
   finding, and repeat until a pass finds nothing new.

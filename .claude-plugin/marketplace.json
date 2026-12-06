@@ -3,5 +3,19 @@
   "owner": {
     "name": "troupe-run"
   },
-  "plugins": []
+  "description": "The agent skills used to work on troupe-run's repositories, packaged as Claude Code plugins.",
+  "plugins": [
+    {
+      "name": "troupe-coordination",
+      "source": "./plugins/troupe-coordination",
+      "version": "0.1.0",
+      "description": "The worker and orchestrator skills: one session per piece of work, and one session the owner talks to, joined by a small message contract."
+    },
+    {
+      "name": "troupe-decisions",
+      "source": "./plugins/troupe-decisions",
+      "version": "0.1.0",
+      "description": "The discuss-decision skill: work a troupe-run Decision issue from context to a recorded, closed outcome."
+    }
+  ]
 }

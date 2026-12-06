@@ -1,0 +1,10 @@
+{
+  "name": "troupe-coordination",
+  "version": "0.1.0",
+  "description": "The worker and orchestrator skills for troupe-run, and the contract between them and a tooling plugin: an event table, overrides and an operations list.",
+  "author": {
+    "name": "troupe-run"
+  },
+  "repository": "https://github.com/troupe-run/claude-plugins",
+  "license": "Apache-2.0"
+}

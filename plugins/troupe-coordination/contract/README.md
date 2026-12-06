@@ -15,16 +15,22 @@ A worker sends one message per event. Its first line is the **event line**:
 
 ```text
 #<n> <event>: <detail>
+#<n> <event>
 ```
 
-- `#<n>` is the worker's issue, as its `issue=` argument gave it. When the issue is in a different repository from the
-  worker's worktree, write `<repo>#<n>`, for example `infrastructure#489`. A worker that owns several issues uses the
-  first.
-- `<event>` is one of the events in [events.json](events.json), spelled exactly as there.
+- `#<n>` is the worker's issue. A worker's `issue=` argument names it as `#<n>`, `<repo>#<n>` or
+  `troupe-run/<repo>#<n>`; a bundle separates them with commas. In the event line, write `#<n>` when the issue is in
+  the worker's own repository and `<repo>#<n>` when it isn't, for example `infrastructure#489`. A worker that owns
+  several issues uses the first.
+- `<event>` is one of the events in [events.json](events.json), spelled exactly as there. Some names contain a colon
+  (`slot: request`, `slot: done`), so the event is read as **the longest name in the table that the text after
+  `#<n> ` starts with**. It's followed either by the end of the line or by `: ` and the detail:
+  `#12 slot: request` and `#12 question: which default?` are both well formed.
 - Later lines may carry what the event needs, such as the exact command and a link for `blocked`. Long material
   (findings, measurements) goes in a file or an issue comment, and the message gives the path or link.
 
-An event line the orchestrator can't read (no `#<n>`, or an event that isn't in the table) is an error, not a
+An event line the orchestrator can't read (no `#<n>`, no event from the table, or something other than the end of
+the line or `: ` after the event) is an error, not a
 message to guess at. The orchestrator replies to the worker naming what's wrong and the valid events, and holds the
 message's text for the owner.
 
@@ -39,6 +45,11 @@ handling:
 | `raise` | Tells the owner now, even mid-topic: one line saying what it is, and asking whether to switch to it. |
 | `hold` | Notes it with the time and a one-line gist, and brings it to the owner when the current topic is done. |
 | `ignore` | Reads it and does nothing with it. |
+
+Whatever the handling, something that will cost the owner if it waits (a pull request dropped from the queue, a
+destructive surprise) is raised now, and the orchestrator says that it went past the event's handling and why.
+
+`raise` may also call `notify-owner`, when the owner may be away from the conversation.
 
 Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocked`, `ready to queue`, `finding` and
 `ready to remove`. The tooling sends `needs attention` and `pr changed`, through `watch`.
@@ -76,10 +87,18 @@ runs in:
   isn't committed.
 - **Never silent:** when the orchestrator starts, it lists the overrides in force. Each time it handles an event by an
   overridden handling, it says so, for example "(`status`: `ignore`, by local override)".
-- **A bad file is an error.** A file that isn't JSON, has a `version` other than `1`, or names an event or handling
-  that isn't in [events.json](events.json) isn't used in part, or skipped as if it were absent. The orchestrator tells
+- **The schema is closed.** The file is a JSON object with exactly two keys: `version`, the number `1`, and `events`,
+  an object whose every key is an event in [events.json](events.json) and whose every value is one of the four
+  handlings, as a string.
+- **A bad file is an error.** A file that isn't JSON, is missing `version` or `events`, has any other key, has a
+  `version` other than `1`, has an `events` that isn't an object, or names an event or handling that isn't in
+  [events.json](events.json) (or gives a handling that isn't a string) isn't used in part, or skipped as if it were
+  absent. The orchestrator tells
   the owner what's wrong (the entry, its value, what's valid, and how to fix it), and handles no worker message until
   the file is fixed or the owner says to run on the defaults for this session.
+- **An override can stall the protocol.** Setting `ack`, `slot: request` or `slot: done` to `hold` or `ignore` means
+  workers aren't recorded as started, or the slot queue stops moving. It's allowed, but when the orchestrator starts
+  it warns the owner about each such override.
 
 ## Operations
 
@@ -87,14 +106,14 @@ A tooling plugin implements these eight operations. The orchestrator uses them; 
 
 | Operation | Takes | Does |
 | --- | --- | --- |
-| `launch` | a repository, a worktree name, a branch, the issue(s), the prompt | Makes a worktree on a new branch from the repository's base branch, and starts a session in it that runs the `worker` skill with the prompt. Returns the worker's id and the worktree's path. |
-| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state (`working`, `idle`, `waiting`, `blocked` or `ended`). `waiting` and `blocked` mean a person is needed in that session. |
+| `launch` | a repository, a worktree name, a branch, the issue(s), the worker's arguments | Makes a worktree on a new branch from the repository's base branch, and starts a session in it whose first prompt is `/troupe-coordination:worker <arguments>`. The arguments are `orchestrator=<name> issue=<ref> <task>`: `launch` adds the skill's name, so the orchestrator never puts it in the arguments. Returns the worker's id and the worktree's path. |
+| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state: `working`, `idle`, `waiting` (a person is needed in that session, such as a permission prompt or trust dialog) or `ended`. |
 | `read` | a worker, how many turns | Returns the worker's latest turns. |
 | `send` | a worker, a message | Delivers a message to the worker, and says whether it was delivered now or queued. |
 | `remove` | a worker | Ends the worker's session if it's still open, removes its worktree and deletes its branch. The orchestrator checks the preconditions first (below). |
 | `notify-owner` | a message | Alerts the owner away from this conversation, for example on their phone. Only the orchestrator calls it. |
 | `focus` | a worker | Brings the worker's session in front of the owner, so they can answer a prompt there. |
-| `watch` | workers and pull requests | Sends the orchestrator `needs attention` when a worker's state becomes `waiting` or `blocked`, and `pr changed` when a watched pull request changes state. |
+| `watch` | workers and pull requests | Sends the orchestrator `needs attention` when a worker's state becomes `waiting`, and `pr changed` when a watched pull request changes state. |
 
 ### How the orchestrator finds the tooling
 
@@ -117,14 +136,14 @@ and then lists each of the eight operations, with the command or tool call that 
 
 | Operation | Fallback |
 | --- | --- |
-| `launch` | `git -C <clone> fetch origin`, then `git -C <clone> worktree add -b <branch> <path> origin/<base>`. The orchestrator then gives the owner the command to start the worker, to run in a new terminal: `cd <path> && claude "/troupe-coordination:worker orchestrator=<name> issue=<ref> <prompt>"`. |
-| `list` | `ListAgents` for sessions, and `git -C <clone> worktree list` for worktrees. |
-| `read` | None. The orchestrator asks the worker with `send`. |
+| `launch` | `git -C <clone> fetch origin`, then `git -C <clone> worktree add -b <branch> <path> origin/<base>`. The orchestrator then gives the owner the command to start the worker, to run in a new terminal: `cd <path> && claude '/troupe-coordination:worker <arguments>'`, with the arguments single-quoted for the shell (each `'` in them written `'\''`), so no `"`, `$` or backtick in a prompt is expanded. The worker's name for `send` is the `from` of its `ack`. |
+| `list` | `ListAgents` for sessions, and `git -C <clone> worktree list` for worktrees. `ListAgents` tells `working` (busy) from `idle`, and a session it no longer lists has `ended`; it can't report `waiting`. |
+| `read` | None. The orchestrator asks the worker with `send`. A worker that can't answer (no `ack` a few minutes after launch, or no reply) may be waiting on a prompt: the orchestrator asks the owner to look at its session (`focus`). |
 | `send` | `SendMessage` to the worker's name from `ListAgents`. |
 | `remove` | Once the owner has closed the worker's session: `git -C <clone> worktree remove <path>` (never `--force`), then `git -C <clone> branch -D <branch>`. `-D`, because a rebase merge leaves the branch's own commits unmerged in git's eyes: the check that its tip is the merged pull request's head (below) stands in for `-d`'s. |
 | `notify-owner` | None. The orchestrator's own conversation is the only channel. |
 | `focus` | The orchestrator tells the owner which session to switch to, and what's waiting there. |
-| `watch` | For pull requests, `gh event listen --resource <pull request URL> --event <type>`. For `needs attention`, none: each time it's active, the orchestrator checks `ListAgents` for a worker that's waiting. |
+| `watch` | For pull requests, `gh event listen --resource <pull request URL> --event <type> --timeout <duration>`, for example the type `com.github.pull_request.state.changed.v1`, where the guard allows it, and polling where it doesn't. For `needs attention`, none: the orchestrator watches for workers that go quiet, as under `read`. |
 
 ### Before `remove`
 

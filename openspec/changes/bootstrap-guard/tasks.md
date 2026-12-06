@@ -2,11 +2,11 @@
 
 ## 1. The catalogue
 
-- [ ] 1.1 Add `.claude-plugin/marketplace.json`: `troupe-run`, `owner.name` `troupe-run`, `plugins: []` (owner,
+- [x] 1.1 Add `.claude-plugin/marketplace.json`: `troupe-run`, `owner.name` `troupe-run`, `plugins: []` (owner,
   2026-12-06).
-- [ ] 1.2 Write `scripts/catalogue.py` (design D3 to D6): the closed key sets, the manifest, entry, plugin.json and
+- [x] 1.2 Write `scripts/catalogue.py` (design D3 to D6): the closed key sets, the manifest, entry, plugin.json and
   frontmatter rules, duplicate-key refusal for JSON and YAML, one line per problem.
-- [ ] 1.3 Tests in `scripts/tests/test_catalogue.py`, one per catalogue-validation scenario, each asserting the problem
+- [x] 1.3 Tests in `scripts/tests/test_catalogue.py`, one per catalogue-validation scenario, each asserting the problem
   line. Verify: the tests pass, and `python scripts/catalogue.py` passes on this repository, checking the six OpenSpec
   skills once each.
 

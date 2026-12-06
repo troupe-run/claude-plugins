@@ -103,7 +103,8 @@ runs in:
 - **Precedence:** the built-in default in [events.json](events.json), then the local override. An event the file
   doesn't name keeps its default. The file is the person's own: like other `*.local.json` files under `.claude/`, it
   isn't committed.
-- **Never silent:** when the orchestrator starts, it lists the overrides in force. Each time it handles an event by an
+- **Never silent:** when the orchestrator starts, it lists the overrides in force, and says whether notification is
+  on (`notify_after_minutes`) or off. Each time it handles an event by an
   overridden handling, it says so, for example "(`status`: `ignore`, by local override)".
 - **The schema is closed.** The file is a JSON object with two required keys and one optional key: `version`, the
   number `1`; `events`, an object whose every key is an event in [events.json](events.json) and whose every value is

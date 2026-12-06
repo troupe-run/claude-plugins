@@ -413,6 +413,10 @@ class SkillFrontmatterTests(Fixture):
         self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  <<: {a: x, a: y}\n  b: z\n")
         self.assert_only("skills/tidy/SKILL.md: a: appears twice in one of the frontmatter's mappings. Fix: keep one.")
 
+    def test_a_mapping_that_merges_itself_is_read_not_a_crash(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata: &a\n  <<: *a\n  b: c\n")
+        self.assert_only()
+
     def test_a_byte_order_mark_is_named_not_reported_as_missing_frontmatter(self) -> None:
         self.write("skills/tidy/SKILL.md", "\ufeff---\nname: tidy\ndescription: Tidies.\n---\n")
         self.assert_only(

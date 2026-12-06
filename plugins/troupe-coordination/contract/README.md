@@ -56,7 +56,8 @@ of it**:
   request dropped from the queue, a destructive surprise) is raised now, and the orchestrator says it went past the
   event's handling, and why.
 - **`raise` and `notify-owner`.** Under `raise`, the orchestrator also calls `notify-owner` when the owner hasn't
-  answered in the conversation since the last thing it raised.
+  written in the conversation for a while. How long is the person's own setting (the tooling plugin's, or the
+  workspace's), so the public contract holds no notification preference; with no setting, it never notifies.
 
 Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocked`, `ready to queue`, `finding` and
 `ready to remove`. The tooling sends `needs attention` and `pr changed`, through `watch`.
@@ -66,9 +67,15 @@ Workers send `ack`, `status`, `slot: request`, `slot: done`, `question`, `blocke
 - A message that starts `Owner decision (YYYY-MM-DD):` is the owner's decision, quoted. The worker acts on it as if
   the owner had said it in the worker's own session. The orchestrator never sends one for something the owner didn't
   say.
-- `#<n> slot: go`, in reply to that worker's `slot: request`, gives it the slot. It names the worker's issue, so a
-  late or misdirected one can be told apart: a worker acts on a `slot: go` only for its own issue and only while its
-  request is open (sent, and no `slot: done` since). Any other is an error the worker reports back.
+- `#<n> slot: go`, in reply to that worker's `slot: request`, gives it the slot. `#<n>` is written as in the
+  worker's event line (`<repo>#<n>` across repositories), so a misdirected one can be told apart: a worker acts on a
+  `slot: go` only for its own issue and only while its request is open (sent, and no `slot: done` since). Any other
+  it reports with `#<n> finding: unexpected slot: go`, quoting the message, and doesn't start.
+- `#<n> slot: withdrawn` takes the slot back, from a holder or from a worker whose `go` may not have arrived. The
+  worker stops or doesn't start the work the slot covers, and replies `slot: done`.
+- **The slot moves on only after `slot: done`.** The orchestrator gives a slot to the next worker only once the
+  current one has sent `slot: done`, whether after finishing or after `slot: withdrawn`. A `go` that arrives late can
+  then never overlap another holder's run.
 - Anything else is information and coordination: merge order, another session's findings, the orchestrator's new
   name. The worker weighs it, and asks through the orchestrator if it conflicts with its task.
 
@@ -116,8 +123,7 @@ A tooling plugin implements these eight operations. The orchestrator uses them; 
 | Operation | Takes | Does |
 | --- | --- | --- |
 | `launch` | a repository, a worktree name, a branch, the issue(s), the worker's arguments | Makes a worktree on a new branch from the repository's base branch, and starts a session in it whose first prompt is `/troupe-coordination:worker <arguments>`. The arguments are `orchestrator=<name> issue=<ref> <task>`: `launch` adds the skill's name, so the orchestrator never puts it in the arguments. Returns the worker's id and the worktree's path. |
-| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state: `working`, `idle`, `waiting` (a person is needed in that session, such as a permission prompt or trust dialog) or `ended`. A tool with other
-states maps each to one of these four; any it calls "blocked" or "needs input" is `waiting`. |
+| `list` | nothing | Lists the workers: id, name, worktree path, branch, and state: `working`, `idle`, `waiting` (a person is needed in that session, such as a permission prompt or trust dialog) or `ended`. A tool with other states maps each to one of these four; any it calls "blocked" or "needs input" is `waiting`. |
 | `read` | a worker, how many turns | Returns the worker's latest turns. |
 | `send` | a worker, a message | Delivers a message to the worker, and says whether it was delivered now or queued. |
 | `remove` | a worker | Ends the worker's session if it's still open, removes its worktree and deletes its branch. The orchestrator checks the preconditions first (below). |

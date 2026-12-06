@@ -64,7 +64,8 @@ owner is there.
   meets the repository's sign-off rule. Include `gh pr merge <n> -R troupe-run/<repo> --auto --rebase` and the pull
   request's link.
 - `slot: request` and `slot: done`: around anything the repository runs under a slot, such as troupe's full check.
-  Wait for the orchestrator's `#<n> slot: go` before you start, and keep the slot until the work it covers has landed (a commit's
+  Wait for the orchestrator's `#<n> slot: go` before you start (the contract says what to do with one that isn't
+  yours, and with `slot: withdrawn`), and keep the slot until the work it covers has landed (a commit's
   hook may re-run the check).
 - `status`: at milestones (proposal done, pull request up, merged), in a line or two.
 - `finding`: something you came across that isn't your task.

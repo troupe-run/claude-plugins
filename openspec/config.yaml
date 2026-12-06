@@ -1,0 +1,46 @@
+schema: spec-driven
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+context: |
+  This repo is troupe-run's Claude Code plugin marketplace: the agent skills used to work on troupe-run, packaged as
+  plugins that each troupe-run repository enables in its own `.claude/settings.json` (`extraKnownMarketplaces` and
+  `enabledPlugins`). The catalogue is `.claude-plugin/marketplace.json`. troupe itself lives in troupe-run/troupe, and
+  the org and its development workflow are run from troupe-run/infrastructure.
+
+  Where the decisions live:
+  - Which plugins and skills exist, and the contract between the skills and the tooling that runs them (the event
+    table, overrides, the operations list), are owner decisions recorded on troupe-run/infrastructure#489.
+  - Process rules (the full-check slot, sign-off, after-merge steps, merge order) live in each repository's CLAUDE.md
+    and in troupe-run/infrastructure's docs/development-workflow.md. The skills point to those documents and don't
+    repeat them.
+  - This repo's GitHub settings (rulesets, required checks, labels, Apps) are declared in troupe-run/infrastructure.
+    Change them there, by an issue in that repo, never on GitHub by hand. Once the guard is delivered, its files here
+    (listed in .github/guard-delivery.json) are changed there too.
+
+  Fixed constraints:
+  - The repository is public. Nothing personal goes in it: no local paths, machine names, notification preferences
+    or account details. A tool-specific part, such as an Orca integration, is a separate private plugin enabled in a
+    user's own settings, never a plugin here.
+  - The marketplace holds JSON and Markdown. Coverage and mutation testing are off for it (owner, 2026-12-06,
+    troupe-run/infrastructure#494). `uv run scripts/check.py` validates the manifests and every skill's frontmatter,
+    runs its own tests, and is the same check locally, in the guard's commit hook and in CI.
+  - Licence: Apache-2.0. Every commit carries a DCO sign-off, added with `git commit -s` (or
+    `git rebase --signoff main`), never typed by hand: `main` requires the DCO check.
+  - A malformed or ambiguous input (a manifest field, a frontmatter key, an argument) is an error that names the
+    input and the fix, never a fall-through to a default. Only an absent optional input may fall through.
+
+  Quality bar:
+  - Every behaviour of the check has a test that fails when it breaks, and a test's name states exactly what its
+    body checks.
+  - Done means verified: show the check's output.
+
+  Working:
+  - Don't invent requirements. Research what you can reach first (Claude Code's plugin and skill documentation,
+    troupe-run/infrastructure's specs and issues), then ask with findings, options and a recommendation.
+  - Keep specs, code, tests and contributor docs in agreement; change them together.
+  - Commit in small steps with messages that say why.
+  - Before archiving, wait for Claude's review of the last push and act on each finding by its tier, as
+    troupe-run/infrastructure's docs/development-workflow.md ("Claude's review") says.

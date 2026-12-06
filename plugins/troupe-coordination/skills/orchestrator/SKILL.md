@@ -20,7 +20,8 @@ contract, [../../contract/README.md](../../contract/README.md), with the events 
 - **Tooling.** If a `coordination-tooling` skill is available, load it: it says how it does each operation. Otherwise,
   or for an operation it marks `not provided`, use the contract's fallback. Follow the contract's rules for a
   malformed tooling skill.
-- **Overrides.** Read `.claude/troupe-coordination.local.json` in the folder you run in, if it's there. Follow the
+- **Overrides.** Read `.claude/troupe-coordination.local.json` in the folder you run in, if it's there. It can also
+  set `notify_after_minutes`. Follow the
   contract: a bad file is an error you report, not one you skip.
 - **Handling.** Handle each worker message by its event's handling: the default from `events.json`, unless an override
   changes it. Say so whenever an override decides it.

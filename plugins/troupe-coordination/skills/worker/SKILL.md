@@ -91,7 +91,7 @@ Keep messages short. Put long material in a file or an issue comment and send th
   for. That includes a skill that ends by waiting for a new request, such as `/openspec-propose`, which stops after
   planning. After a proposal, carry straight on to `/openspec-apply-change` and send `#<n> status: proposal committed
   (<sha>); building`. Only if your prompt or the orchestrator asked to see the proposal first, send `#<n> question:
-  proposal committed (<sha>); say "go" to apply` and wait. A worker that stopped after its proposal without saying so
+  proposal committed (<sha>); approve to apply` and wait for an `Owner decision (YYYY-MM-DD):` that approves it. A worker that stopped after its proposal without saying so
   once left a piece of work unbuilt for 21 hours.
 - **Never remove your own worktree or branch**, even after the merge, and don't switch it to another branch for the
   next piece of work. The session that removes worktrees runs outside them.

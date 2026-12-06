@@ -52,8 +52,9 @@ This skill points to them; read them there.
 3. Reconcile: a worktree with no worker, a worker with no open issue, a merged pull request whose worktree is still
    there, a worker in state `waiting` (it needs a person in its session). `read` a worker's latest turns to see where
    it is.
-4. Tell the owner in a short summary: whether notification is on (and after how many minutes), the overrides in force (with a warning for any that can stall the protocol, as
-   the contract says) and any operations that fall back, what's running, what needs them (blocked workers, held
+4. Tell the owner in a short summary: whether notification is on (and after how many minutes; it's off whenever
+   `notify-owner` falls back), the overrides in force (with the contract's warning for any that hide something only
+   the owner can answer) and any operations that fall back, what's running, what needs them (blocked workers, held
    messages, commands to run, each with its full command and link), and what finished.
 
 ## 2. Talking with the owner: one topic at a time

@@ -39,6 +39,13 @@ class WorkflowTests(unittest.TestCase):
         check_step = next(step for step in steps if "run" in step)
         self.assertEqual(check_step["env"]["QUALITY_GATES_LEG"], "true")
 
+    def test_a_pull_request_is_checked_against_main_and_a_merge_group_against_its_base(self) -> None:
+        step = next(step for step in self.workflow["jobs"]["check"]["steps"] if "run" in step)
+        self.assertIn("pull_request) BASE=$(git rev-parse HEAD^1) ;;", step["run"])
+        self.assertIn('merge_group) BASE="$MERGE_GROUP_BASE" ;;', step["run"])
+        self.assertEqual(step["env"]["MERGE_GROUP_BASE"], "${{ github.event.merge_group.base_sha }}")
+        self.assertEqual(step["env"]["EVENT"], "${{ github.event_name }}")
+
     def test_it_reads_the_repository_and_nothing_else(self) -> None:
         self.assertEqual(self.workflow["permissions"], {"contents": "read"})
         self.assertNotIn("secrets.", (REPOSITORY / ".github/workflows/ci.yml").read_text(encoding="utf-8"))

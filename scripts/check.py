@@ -134,7 +134,8 @@ def main(
 ) -> int:
     # --base for the quality gates, and --delivery; this repository declares no scopes, so the
     # guard never passes --scope, and argparse refuses it.
-    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
+    # No abbreviations: `--deliv` isn't `--delivery`, it's an argument the check doesn't take.
+    parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0], allow_abbrev=False)
     parser.add_argument("--base", help="the commit the complexity, size and audit gates compare with")
     parser.add_argument(
         "--delivery",
@@ -142,13 +143,17 @@ def main(
         help="the checks for a delivery from troupe-run/infrastructure, written over main",
     )
     args = parser.parse_args(argv)
+    if args.base == "":
+        sys.exit("check: --base is empty. Fix: name a commit, or leave --base out to compare with origin/main.")
+    # A malformed QUALITY_GATES_LEG stops every run, --delivery's too, before any gate.
+    on_leg(env)
     if args.delivery:
         if args.base is not None:
             sys.exit(
                 "check: --delivery measures nothing against a base, so it takes no --base. "
                 "Fix: run `uv run scripts/check.py --delivery` alone."
             )
-        # No gates(): it reads QUALITY_GATES_LEG. No hooks: they write git config.
+        # No audit, whatever the leg says: a delivery measures nothing. No hooks: they write git config.
         return run([script_tests()], root)
     steps, notice = gates(root, env, args.base)
     if notice is not None:

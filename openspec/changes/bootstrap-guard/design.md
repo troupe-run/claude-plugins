@@ -198,21 +198,23 @@ The limits are website's and infrastructure's (owner, 2026-11-18 and 2026-11-19)
 file is missing. Until then a test parses it and checks those keys, so a typo doesn't wait for the delivery to show.
 During apply it's also run once through infrastructure's current `quality_gates.py` (task 4.3).
 
-### D9. `check-paths.toml` skips what no gate reads
+### D9. `check-paths.toml` skips only OpenSpec
 
 ```toml
 version = 1
 
 [skip]
-paths = ["openspec/**", "CLAUDE.md", "README.md"]
+paths = ["openspec/**"]
 ```
 
-The catalogue gate reads `.claude-plugin/`, every plugin's directory and every `SKILL.md`, including under `.claude/`
-and `.agents/`, so those aren't skipped (website skips `.claude/**`; here it holds checked skills). The catalogue gate
-excludes `openspec/` from its walk (D6), so a skipped path can't be one it reads. A test holds that: it lists every
-file the catalogue gate reads in a fixture repository that has a file at each skipped path, and fails if any matches
-a skip entry. CI ignores the declaration and runs the full check. The full check takes a few seconds, so there are no
-scopes.
+Proposing, ticking and archiving then run no check. Nothing else is skipped: the check's tests read `README.md`,
+`CLAUDE.md`, the workflow and the declarations, and the catalogue validation reads `.claude-plugin/`, every plugin's
+directory and every `SKILL.md`, including under `.claude/` and `.agents/` (website skips `.claude/**`; here it holds
+checked skills). Two tests hold it: one lists every file the catalogue validation reads in a fixture repository with a
+skill under each skipped path, and one collects every repository path the tests read (`REPOSITORY / "..."`); each fails
+if a path is under a skip entry. The delivered size gate measures every changed file, `openspec/` included, so an
+OpenSpec-only commit isn't measured until CI, which ignores the declaration and runs the full check. That's the same
+trade troupe and website make. The full check takes a few seconds, so there are no scopes.
 
 ### D10. CI runs the check and nothing else
 

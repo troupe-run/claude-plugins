@@ -102,7 +102,7 @@ class ManifestTests(Fixture):
             ".claude-plugin/marketplace.json",
             '{"name": "troupe-run", "name": "other", "owner": {"name": "troupe-run"}, "plugins": []}',
         )
-        self.assert_only(".claude-plugin/marketplace.json: name: appears twice in one object. Fix: keep one.")
+        self.assert_only(".claude-plugin/marketplace.json: name: appears twice in one of the file's objects. Fix: keep one.")
 
     def test_the_published_manifest_with_no_plugins_is_valid(self) -> None:
         self.assert_only()
@@ -214,6 +214,26 @@ class PluginEntryTests(Fixture):
         self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "strict": "no"}]})
         self.assertIn("plugins[0].strict: isn't true or false", self.lines()[0])
 
+    def test_a_source_of_dot_alone_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "."}]})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[0].source: '.' doesn't start with './'. "
+            "Fix: write it as \"./<the plugin's directory>\"."
+        )
+
+    def test_a_badly_named_entrys_plugin_manifest_is_still_checked(self) -> None:
+        (self.root / "plugins/x/.claude-plugin").mkdir(parents=True)
+        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "bogus": 1}))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "Bad_X", "source": "./plugins/x"}]})
+        lines = self.lines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("plugins[0].name: 'Bad_X' isn't kebab-case", lines[0])
+        self.assertIn("plugins/x/.claude-plugin/plugin.json: bogus: isn't a key this file takes", lines[1])
+
+    def test_inputs_reads_a_manifest_whose_plugins_isnt_an_array_without_failing(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "plugins": None})
+        self.assertEqual(catalogue.inputs(self.root), [self.root / ".claude-plugin/marketplace.json"])
+
 
 class SkillFrontmatterTests(Fixture):
     def test_openspecs_generated_skills_in_this_repository_are_valid_and_each_checked_once(self) -> None:
@@ -284,7 +304,7 @@ class SkillFrontmatterTests(Fixture):
 
     def test_a_repeated_frontmatter_key_is_refused(self) -> None:
         self.write_skill("skills/tidy", "name: tidy\nname: tidy\ndescription: Tidies.\n")
-        self.assert_only("skills/tidy/SKILL.md: name: appears twice in the frontmatter. Fix: keep one.")
+        self.assert_only("skills/tidy/SKILL.md: name: appears twice in one of the frontmatter's mappings. Fix: keep one.")
 
     def test_a_name_that_doesnt_match_its_directory_is_refused(self) -> None:
         self.write_skill("skills/discuss-decision", "name: discuss\ndescription: Discusses.\n")
@@ -366,6 +386,32 @@ class SkillFrontmatterTests(Fixture):
     def test_compatibility_over_500_characters_is_refused(self) -> None:
         self.write_skill("skills/tidy", f"name: tidy\ndescription: Tidies.\ncompatibility: {'c' * 501}\n")
         self.assertIn("compatibility: takes a string of 1 to 500 characters", self.lines()[0])
+
+    def test_a_key_that_isnt_a_plain_value_is_reported_not_a_crash(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\n? [a, b]\n: x\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: frontmatter: has a key that isn't a plain value (['a', 'b']). "
+            "Fix: write keys as plain words."
+        )
+
+    def test_a_merge_keys_value_may_be_overridden(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  <<: {author: a}\n  author: b\n")
+        self.assert_only()
+
+    def test_a_key_written_twice_in_a_nested_mapping_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  a: x\n  a: y\n")
+        self.assert_only("skills/tidy/SKILL.md: a: appears twice in one of the frontmatter's mappings. Fix: keep one.")
+
+    def test_a_byte_order_mark_is_named_not_reported_as_missing_frontmatter(self) -> None:
+        self.write("skills/tidy/SKILL.md", "\ufeff---\nname: tidy\ndescription: Tidies.\n---\n")
+        self.assert_only(
+            "skills/tidy/SKILL.md: file: starts with a byte-order mark, before the frontmatter's '---'. "
+            "Fix: save it as UTF-8 without one."
+        )
+
+    def test_a_description_yaml_reads_as_a_date_is_reported_as_not_a_string(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: 2024-01-01\n")
+        self.assert_only("skills/tidy/SKILL.md: description: isn't a string (YAML read it as date). Fix: quote it.")
 
 
 if __name__ == "__main__":

@@ -47,5 +47,10 @@
   Result: `test_the_delivered_module_reads_it` ran in 4.1's clone and passed: `read_config` accepted it, with no
   coverage.
 - [x] 4.4 `openspec validate --strict` with OpenSpec 2.0.0, the version the guard's workflow pins. Result: passed.
-- [ ] 4.5 Claude's review of the branch diff (by hand, since the review workflow isn't delivered yet); act on each
+- [x] 4.5 Claude's review of the branch diff (by hand, since the review workflow isn't delivered yet); act on each
   finding, and repeat until a pass finds nothing new.
+  Result: four passes by a separate Claude session. Pass 1 found 6 must-fixes and 11 nits, all fixed (fbcb835). The
+  largest was that `check-paths.toml` skipped README.md and CLAUDE.md, which the tests read. Pass 2 found 1 must-fix
+  (an overclaiming test name) and 3 nits, fixed in eea175c except one accepted: YAML keys that are equal in Python
+  (`1`, `true`) are reported as repeated, harmlessly. Pass 3 found that eea175c's merge-key fix crashed on a
+  self-merging anchor (fixed in 860c4db). Pass 4 found nothing new.

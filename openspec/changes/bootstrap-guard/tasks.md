@@ -1,0 +1,42 @@
+# Tasks: bootstrap-guard
+
+## 1. The catalogue
+
+- [ ] 1.1 Add `.claude-plugin/marketplace.json`: `troupe-run`, `owner.name` `troupe-run`, `plugins: []` (owner,
+  2026-12-06).
+- [ ] 1.2 Write `scripts/catalogue.py` (design D3 to D6): the closed key sets, the manifest, entry, plugin.json and
+  frontmatter rules, duplicate-key refusal for JSON and YAML, one line per problem.
+- [ ] 1.3 Tests in `scripts/tests/test_catalogue.py`, one per catalogue-validation scenario, each asserting the problem
+  line. Verify: the tests pass, and `python scripts/catalogue.py` passes on this repository, checking the six OpenSpec
+  skills once each.
+
+## 2. The check
+
+- [ ] 2.1 Write `scripts/check.py` (design D1, D7, D11): gates, failure line, arguments, `QUALITY_GATES_LEG`,
+  `--delivery`, optional quality gates and hook activation.
+- [ ] 2.2 Tests in `scripts/tests/test_check.py`, one per quality-check scenario, with gates injected and stand-in
+  `guard.py` and `quality_gates.py`. Verify: `uv run scripts/check.py` passes, and `--scope docs` and
+  `--delivery --base x` are refused before any gate.
+- [ ] 2.3 Add `scripts/check-paths.toml` (design D9) and its tests: the declaration's shape, no file the catalogue reads
+  matches a skip entry, and the `guard.check_scope` test that's skipped until the guard is delivered.
+- [ ] 2.4 Add `quality-gates.toml` (design D8) and its test.
+- [ ] 2.5 Add `.gitignore` for Python's caches.
+
+## 3. CI and docs
+
+- [ ] 3.1 Add `.github/workflows/ci.yml` (design D10), and a test that reads it: job `check`, the triggers, the draft
+  condition, one `run` step that is the check.
+- [ ] 3.2 Update README.md and add CLAUDE.md (design D12, contributing spec), and a test that each states what the
+  contributing spec requires.
+
+## 4. Verification
+
+- [ ] 4.1 Run the check with infrastructure's current delivered files copied in over a scratch copy of this branch
+  (`guard.py`, `quality_gates.py`): `uv run scripts/check.py` and `--delivery` pass, the `check_scope` test runs and
+  passes, and complexity and size run. Record the result here.
+- [ ] 4.2 Check that no file on this branch is at a path the guard delivers (website's `.github/guard-delivery.json`
+  list and infrastructure's `tofu/guard_delivery.tf`).
+- [ ] 4.3 Run `quality-gates.toml` through infrastructure's `quality_gates.py` config parser. Record the result.
+- [ ] 4.4 `openspec validate --strict` with OpenSpec 2.0.0, the version the guard's workflow pins.
+- [ ] 4.5 Claude's review of the branch diff (by hand, since the review workflow isn't delivered yet); act on each
+  finding, and repeat until a pass finds nothing new.

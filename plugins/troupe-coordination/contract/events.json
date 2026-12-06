@@ -62,5 +62,15 @@
       "handling": "act",
       "meaning": "A worker's pull request changed state: a review completed, CI finished, it was queued, dropped from the queue or merged. The orchestrator reads its current state and acts on what it finds."
     }
+  },
+  "replies": {
+    "slot: go": {
+      "from": "orchestrator",
+      "meaning": "Sent as `#<n> slot: go` in reply to that worker's `slot: request`: the worker now holds the slot. A worker acts on it only for its own issue, while its request is open."
+    },
+    "slot: withdrawn": {
+      "from": "orchestrator",
+      "meaning": "Sent as `#<n> slot: withdrawn` to take a slot back. The worker stops or doesn't start the work the slot covers, and replies `slot: done`."
+    }
   }
 }

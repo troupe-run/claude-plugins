@@ -1,0 +1,43 @@
+name: CI
+# The check runs once for each version of the code that can land (spec: quality-check, "CI runs the same check"):
+# - a pull request that's ready for review, on every update. A draft runs no check: it's marked ready once Claude's
+#   review of its last push is clean, and `ready_for_review` runs it then.
+# - the merge queue's commit: main plus the pull requests queued ahead, a tree no pull request tested. The queue lands
+#   it only if `check` passes.
+# No push to main: main changes only through the queue, and through troupe-run/infrastructure's deliveries, which its
+# delivery preview checks first (bootstrap-guard design D10).
+on:
+  pull_request:
+    # GitHub's default types, written out because naming one replaces them, and ready_for_review: marking a draft
+    # ready runs the check a draft skipped.
+    types: [opened, synchronize, reopened, ready_for_review]
+  merge_group:
+permissions:
+  contents: read
+jobs:
+  # The required check is this job's name, `check`. Every gate is in scripts/check.py, which contributors and the
+  # guard's commit hook run too, so CI and local checks can't diverge.
+  check:
+    if: github.event_name == 'merge_group' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # The script runs on the Python its inline metadata asks for, never the runner's own python3.
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      # The audit leg too, once scripts/quality_gates.py is delivered. The base is what the work is judged against: a
+      # pull request's merge commit's first parent (main), or a merge group's base.
+      - name: Check (the same script as local runs)
+        env:
+          QUALITY_GATES_LEG: 'true'
+          EVENT: ${{ github.event_name }}
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) BASE=$(git rev-parse HEAD^1) ;;
+            merge_group) BASE="$MERGE_GROUP_BASE" ;;
+            *) echo "::error::CI runs only on pull requests and merge groups, not $EVENT"; exit 1 ;;
+          esac
+          uv run scripts/check.py --base "$BASE"

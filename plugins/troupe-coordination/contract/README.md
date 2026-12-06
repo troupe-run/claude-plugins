@@ -48,7 +48,7 @@ of it**:
 | `ignore` | Reads it and tells the owner nothing. |
 
 - **The routine work always happens.** What an event's meaning in [events.json](events.json) says the orchestrator
-  does (record a worker as started, queue a slot request and reply `go`, check whether auto-merge took a pull request,
+  does (record a worker as started, queue a slot request and reply `#<n> slot: go`, check whether auto-merge took a pull request,
   read a pull request's new state) is done whatever the handling. The handling changes only whether, when and how the
   owner hears of it. The one exception is `remove`: the orchestrator removes a worktree on its own only when
   `ready to remove` is handled `act`; under any other handling it asks the owner first, or (under `ignore`) leaves it.
@@ -104,7 +104,7 @@ runs in:
   doesn't name keeps its default. The file is the person's own: like other `*.local.json` files under `.claude/`, it
   isn't committed.
 - **Never silent:** when the orchestrator starts, it lists the overrides in force, and says whether notification is
-  on (`notify_after_minutes`) or off. Each time it handles an event by an
+  on (`notify_after_minutes` is set and `notify-owner` doesn't fall back) or off. Each time it handles an event by an
   overridden handling, it says so, for example "(`status`: `ignore`, by local override)".
 - **The schema is closed.** The file is a JSON object with two required keys and one optional key: `version`, the
   number `1`; `events`, an object whose every key is an event in [events.json](events.json) and whose every value is

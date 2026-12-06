@@ -98,7 +98,7 @@ or the tree isn't a git checkout, it SHALL leave git's configuration alone and s
 ### Requirement: Paths no gate reads skip the check
 `scripts/check-paths.toml` SHALL declare `version = 1` and a `skip` group listing only `openspec/**`, and no scopes.
 No file the catalogue validation reads, and no repository file the check's tests read, SHALL be under it. The delivered
-size gate, which measures every changed file, is the one gate that reads it, and CI runs that on every pull request.
+size gate, which measures every changed file, is the one gate that reads it, and CI runs that on every pull request before it merges.
 
 #### Scenario: An OpenSpec-only commit
 - **WHEN** a commit stages only files under `openspec/`

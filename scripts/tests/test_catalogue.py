@@ -221,6 +221,13 @@ class PluginEntryTests(Fixture):
             "Fix: write it as \"./<the plugin's directory>\"."
         )
 
+    def test_a_source_naming_the_repositorys_root_is_refused(self) -> None:
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./"}]})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[0].source: './' is the repository's root. "
+            "Fix: give the plugin a directory of its own."
+        )
+
     def test_a_badly_named_entrys_plugin_manifest_is_still_checked(self) -> None:
         (self.root / "plugins/x/.claude-plugin").mkdir(parents=True)
         self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "bogus": 1}))
@@ -400,6 +407,10 @@ class SkillFrontmatterTests(Fixture):
 
     def test_a_key_written_twice_in_a_nested_mapping_is_refused(self) -> None:
         self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  a: x\n  a: y\n")
+        self.assert_only("skills/tidy/SKILL.md: a: appears twice in one of the frontmatter's mappings. Fix: keep one.")
+
+    def test_a_key_written_twice_in_a_merged_mapping_is_refused(self) -> None:
+        self.write_skill("skills/tidy", "name: tidy\ndescription: Tidies.\nmetadata:\n  <<: {a: x, a: y}\n  b: z\n")
         self.assert_only("skills/tidy/SKILL.md: a: appears twice in one of the frontmatter's mappings. Fix: keep one.")
 
     def test_a_byte_order_mark_is_named_not_reported_as_missing_frontmatter(self) -> None:

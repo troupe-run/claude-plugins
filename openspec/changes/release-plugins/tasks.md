@@ -40,4 +40,4 @@
   Done, and comment there with the PR and the archived change.
 - Act on Claude's review, mark ready, archive, and send ready-to-queue.
 - After merge: confirm the first release pull request opens and its `check` and DCO pass.
-- `autoUpdate` goes to infrastructure#531 once the owner decides.
+- `autoUpdate: true` (owner, 2026-12-08) is infrastructure#540, in infrastructure.

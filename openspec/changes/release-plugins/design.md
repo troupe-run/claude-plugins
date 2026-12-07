@@ -33,7 +33,7 @@ See proposal.md for why. What exists:
   - `notify-website`: no docs site is built from this repository.
   - `release-tags` and `release-notes`: troupe-specific scripts for faults seen with 17 components (#484, #486). See
     Risks.
-- `autoUpdate` on the marketplace. It's infrastructure#531's key, and waits on the owner.
+- `autoUpdate` on the marketplace. The owner decided `true` (2026-12-08), done in infrastructure#540.
 - A closed schema for release-please's config. release-please publishes its own schema, and the config names it in
   `$schema`. The validation checks only what ties the config to the catalogue (D7).
 
@@ -140,5 +140,5 @@ Skipping" and carries on.
    `troupe-decisions-v0.2.0` and creates their releases.
 3. Rollback: revert the workflow. Tags and releases already made stay, and do no harm.
 
-Nothing more is needed in troupe-run/infrastructure for this change. `autoUpdate` is infrastructure#531's, once the
-owner decides.
+Nothing more is needed in troupe-run/infrastructure for this change. `autoUpdate: true` (owner, 2026-12-08) is
+infrastructure#540, a follow-up there.

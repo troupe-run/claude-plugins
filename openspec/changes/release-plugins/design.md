@@ -119,12 +119,18 @@ which plugins get released.
 A missing version in `plugin.json` or the entry is now an error. release-please's JSON updater logs "No string in …
 Skipping" and carries on.
 
+**D8. The release changelog isn't scanned for event lines.** In a plugin with an event table, the validation checks
+every event line its Markdown shows. release-please writes `CHANGELOG.md` in the plugin's directory from commit
+subjects, so a `docs` subject quoting an old event name would fail `check` on the release pull request and need a
+hand edit. That file alone is left out; a `CHANGELOG.md` deeper in the plugin is still scanned. Found by Claude's
+review of #6.
+
 ## Risks / Trade-offs
 
 - [A release skips a component or garbles its notes, and the run passes (troupe #484, #486)] → With two components and
   short release bodies, the causes are much less likely than in troupe (one with 17 components, the other an
-  overflowing body). The release pull request and the tags are visible after each merge. If either happens, port
-  troupe's `release_tags.py` and `release_notes.py` in a follow-up.
+  overflowing body). The release pull request and the tags are visible after each merge. Porting troupe's
+  `release_tags.py` and `release_notes.py` is claude-plugins#5 (owner, 2026-12-08).
 - [The first release pull request's changelog lists all history since the plugins landed] → That's what D2 intends.
   The owner reviews it before merging.
 - [A `docs` commit that only fixes a typo in a plugin's README still releases a patch] → Cheap. The README is shipped

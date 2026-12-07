@@ -74,3 +74,15 @@ and each value SHALL equal the version that plugin's `plugin.json` and marketpla
 - **WHEN** release-please has moved a plugin to `0.3.0` in its `plugin.json`, its entry and the manifest, and added a
   `CHANGELOG.md` in its directory
 - **THEN** it's valid
+
+### Requirement: A plugin's release changelog isn't scanned for event lines
+The event-line check SHALL NOT read the `CHANGELOG.md` that release-please writes in a plugin's directory. Any other
+Markdown file in the plugin, including a `CHANGELOG.md` deeper in it, SHALL still be read.
+
+#### Scenario: An event line in the release changelog
+- **WHEN** a plugin with an event table has a `CHANGELOG.md` listing a commit whose subject quotes `` `#12 needs: x` ``
+- **THEN** it's valid: the changelog is history written from commit subjects, not a message the skills send
+
+#### Scenario: A changelog deeper in the plugin
+- **WHEN** `skills/w/CHANGELOG.md` in that plugin shows `` `#12 needs: x` ``
+- **THEN** the validation fails, naming that file and line

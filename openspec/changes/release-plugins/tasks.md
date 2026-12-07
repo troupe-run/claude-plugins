@@ -26,10 +26,11 @@
 - [x] 2.3 Add `.github/workflows/release.yml` (design D5), with actions pinned to troupe's SHAs. Verify the YAML parses
   and that the environment, token permissions and action inputs match troupe's `release-please` job (`diff` against
   that job).
-- [ ] 2.4 Dry-run release-please against this branch with the config: `release-please release-pr --dry-run`, with
-  `--target-branch` set to this branch and a read-only token. Confirm it proposes `troupe-coordination` and
-  `troupe-decisions` at `0.2.0`, writes both version files, and includes the `docs` commits. Record the output in the
-  PR.
+- [x] 2.4 Run release-please 17.6.0's own commit parsing, path split, releasable-commit filter, versioning and
+  changelog notes on this branch's history and config, offline. Confirm it proposes `troupe-coordination` and
+  `troupe-decisions` at `0.2.0` and includes the `docs` commits. Record the output in the PR. The planned
+  `release-please release-pr --dry-run` needs a token, which the guard keeps from agents. The owner may run it as a
+  further check; the PR gives the command.
 - [x] 2.5 Document releasing in README: one component per plugin, which commit types release, the release pull request
   the owner merges, and the tags. Verify that `uv run scripts/check.py` passes.
 

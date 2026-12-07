@@ -20,6 +20,25 @@ import catalogue  # noqa: E402
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
 VALID_MANIFEST = {"name": "troupe-run", "owner": {"name": "troupe-run"}, "plugins": []}
+SIGNOFF = "troupe-run-release[bot] <341990208+troupe-run-release[bot]@users.noreply.github.com>"
+CONFIG = "release-please-config.json"
+RELEASE_MANIFEST = ".release-please-manifest.json"
+
+
+def package(name: str) -> dict[str, object]:
+    """A valid release-please package for the plugin named name."""
+    return {
+        "release-type": "simple",
+        "component": name,
+        "extra-files": [
+            {"type": "json", "path": ".claude-plugin/plugin.json", "jsonpath": "$.version"},
+            {
+                "type": "json",
+                "path": "/.claude-plugin/marketplace.json",
+                "jsonpath": f"$.plugins[?(@.name=='{name}')].version",
+            },
+        ],
+    }
 
 
 class Fixture(unittest.TestCase):
@@ -39,18 +58,47 @@ class Fixture(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         return path
 
-    def write_manifest(self, data: object) -> None:
+    def write_manifest(self, data: object, release: bool = True) -> None:
+        """The marketplace manifest, and, unless release is False, release-please's config and manifest kept in
+        step with it: a package for each entry with a "./" source, at the entry's version (or 0.1.0). A test of a
+        release fault writes the release files after this."""
         self.write(".claude-plugin/marketplace.json", json.dumps(data))
+        if not release:
+            return
+        entries = data.get("plugins") if isinstance(data, dict) else None
+        packages: dict[str, object] = {}
+        versions: dict[str, object] = {}
+        for entry in entries if isinstance(entries, list) else []:
+            source = entry.get("source") if isinstance(entry, dict) else None
+            if isinstance(source, str) and source.startswith("./"):
+                directory = source.removeprefix("./").rstrip("/")
+                packages[directory] = package(str(entry.get("name")))
+                version = entry.get("version")
+                versions[directory] = version if isinstance(version, str) else "0.1.0"
+        self.write_release(config={"signoff": SIGNOFF, "packages": packages}, manifest=versions)
+
+    def write_release(self, config: object = None, manifest: object = None) -> None:
+        if config is not None:
+            self.write(CONFIG, config if isinstance(config, str) else json.dumps(config))
+        if manifest is not None:
+            self.write(RELEASE_MANIFEST, manifest if isinstance(manifest, str) else json.dumps(manifest))
 
     def write_skill(self, directory: str, frontmatter: str, body: str = "Body.\n") -> Path:
         return self.write(f"{directory}/SKILL.md", f"---\n{frontmatter}---\n{body}")
 
-    def add_plugin(self, name: str, source: str | None = None, manifest: dict[str, object] | None = None) -> None:
+    def add_plugin(
+        self, name: str, source: str | None = None, manifest: dict[str, object] | None = None, version: str = "0.1.0"
+    ) -> None:
+        """A listed plugin with its plugin.json (name and version, then manifest's keys), the same version in its
+        entry, and its release package."""
         source = source or f"./plugins/{name}"
         (self.root / source).mkdir(parents=True, exist_ok=True)
-        if manifest is not None:
-            self.write(f"{source}/.claude-plugin/plugin.json", json.dumps(manifest))
-        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": name, "source": source}]})
+        self.write(f"{source}/.claude-plugin/plugin.json", json.dumps({"name": name, "version": version, **(manifest or {})}))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": name, "source": source, "version": version}]})
+
+    def plugin_directory(self, directory: str, name: str, version: str = "0.1.0") -> None:
+        """A plugin's directory with a valid plugin.json, for a test that writes the entry itself."""
+        self.write(f"{directory}/.claude-plugin/plugin.json", json.dumps({"name": name, "version": version}))
 
     def lines(self) -> list[str]:
         problems, _ = catalogue.validate(self.root)
@@ -187,11 +235,11 @@ class PluginEntryTests(Fixture):
         self.assertIn("plugin.json: descripton: isn't a key this file takes", self.lines()[0])
 
     def test_two_entries_with_one_name_are_refused(self) -> None:
-        (self.root / "plugins/a").mkdir(parents=True)
-        (self.root / "plugins/b").mkdir(parents=True)
+        self.plugin_directory("plugins/a", "troupe-decisions")
+        self.plugin_directory("plugins/b", "troupe-decisions")
         entries = [
-            {"name": "troupe-decisions", "source": "./plugins/a"},
-            {"name": "troupe-decisions", "source": "./plugins/b"},
+            {"name": "troupe-decisions", "source": "./plugins/a", "version": "0.1.0"},
+            {"name": "troupe-decisions", "source": "./plugins/b", "version": "0.1.0"},
         ]
         self.write_manifest({**VALID_MANIFEST, "plugins": entries})
         self.assert_only(
@@ -230,8 +278,10 @@ class PluginEntryTests(Fixture):
 
     def test_a_badly_named_entrys_plugin_manifest_is_still_checked(self) -> None:
         (self.root / "plugins/x/.claude-plugin").mkdir(parents=True)
-        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "bogus": 1}))
-        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "Bad_X", "source": "./plugins/x"}]})
+        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x", "version": "0.1.0", "bogus": 1}))
+        self.write_manifest(
+            {**VALID_MANIFEST, "plugins": [{"name": "Bad_X", "source": "./plugins/x", "version": "0.1.0"}]}
+        )
         lines = self.lines()
         self.assertEqual(len(lines), 2)
         self.assertIn("plugins[0].name: 'Bad_X' isn't kebab-case", lines[0])
@@ -252,9 +302,57 @@ class PluginEntryTests(Fixture):
         self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": "0.1.0"}]})
         self.assert_only()
 
+    def test_an_entry_with_no_version_is_refused(self) -> None:
+        self.plugin_directory("plugins/x", "x")
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x"}]})
+        self.assert_only(
+            ".claude-plugin/marketplace.json: plugins[0].version: is missing. Fix: add the plugin's version, the "
+            "same as its plugin.json's; release-please moves both."
+        )
+
+    def test_a_plugin_json_with_no_version_is_refused(self) -> None:
+        self.write("plugins/x/.claude-plugin/plugin.json", json.dumps({"name": "x"}))
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": "0.1.0"}]})
+        self.assert_only(
+            "plugins/x/.claude-plugin/plugin.json: version: is missing. Fix: add the plugin's version, the same as "
+            "its marketplace entry's."
+        )
+
+    def test_a_listed_plugin_with_no_plugin_json_is_refused(self) -> None:
+        (self.root / "plugins/x").mkdir(parents=True)
+        self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": "0.1.0"}]})
+        self.assert_only(
+            "plugins/x/.claude-plugin/plugin.json: file: is missing. Fix: add it with \"name\": \"x\" and the "
+            "plugin's \"version\"."
+        )
+
+    def test_a_version_that_isnt_major_minor_patch_is_refused_in_either_place(self) -> None:
+        for bad in ("latest", "1.0", "01.0.0", "1.0.0-rc.1", "v1.0.0"):
+            with self.subTest(version=bad):
+                self.add_plugin("x", manifest={"version": bad})
+                self.assertIn(
+                    f"plugins/x/.claude-plugin/plugin.json: version: {bad!r} isn't a version. "
+                    "Fix: write it as <major>.<minor>.<patch>.",
+                    self.lines(),
+                )
+                self.plugin_directory("plugins/x", "x")
+                self.write_manifest({**VALID_MANIFEST, "plugins": [{"name": "x", "source": "./plugins/x", "version": bad}]})
+                self.assertIn(
+                    f".claude-plugin/marketplace.json: plugins[0].version: {bad!r} isn't a version. "
+                    "Fix: write it as <major>.<minor>.<patch>.",
+                    self.lines(),
+                )
+
+    def test_a_version_of_two_digit_parts_is_valid(self) -> None:
+        self.add_plugin("x", version="10.20.30")
+        self.assert_only()
+
     def test_inputs_reads_a_manifest_whose_plugins_isnt_an_array_without_failing(self) -> None:
         self.write_manifest({**VALID_MANIFEST, "plugins": None})
-        self.assertEqual(catalogue.inputs(self.root), [self.root / ".claude-plugin/marketplace.json"])
+        self.assertEqual(
+            catalogue.inputs(self.root),
+            [self.root / ".claude-plugin/marketplace.json", self.root / CONFIG, self.root / RELEASE_MANIFEST],
+        )
 
 
 class SkillFrontmatterTests(Fixture):
@@ -702,6 +800,8 @@ class EventTableTests(Fixture):
             catalogue.inputs(self.root),
             [
                 self.root / ".claude-plugin/marketplace.json",
+                self.root / CONFIG,
+                self.root / RELEASE_MANIFEST,
                 self.root / "plugins/coord/.claude-plugin/plugin.json",
                 self.root / TABLE,
                 self.root / "plugins/coord/skills/w/README.md",

@@ -794,6 +794,15 @@ class EventTableTests(Fixture):
         self.write("plugins/coord/README.md", "`#<n> needs: x`\n")
         self.assert_only()
 
+    def test_the_changelog_release_please_writes_isnt_scanned_but_one_deeper_is(self) -> None:
+        self.add_table(event_table())
+        self.write("plugins/coord/CHANGELOG.md", "### Documentation\n\n* quote `#12 needs: x` in the worker skill\n")
+        self.assert_only()
+        self.assertNotIn(self.root / "plugins/coord/CHANGELOG.md", catalogue.inputs(self.root))
+        self.write("plugins/coord/skills/w/CHANGELOG.md", "`#12 needs: x`\n")
+        self.assertEqual(len(self.lines()), 1)
+        self.assertTrue(self.lines()[0].startswith("plugins/coord/skills/w/CHANGELOG.md: line 1: `#12 needs: x`"))
+
     def test_inputs_lists_the_table_and_the_plugins_markdown(self) -> None:
         self.add_table(event_table(), "`#<n> finding`\n")
         self.assertEqual(

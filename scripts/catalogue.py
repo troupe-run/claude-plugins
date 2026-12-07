@@ -758,9 +758,16 @@ def _text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+CHANGELOG = "CHANGELOG.md"
+"""The changelog release-please writes in a plugin's directory (the release-plugins change, design D8)."""
+
+
 def event_documents(directory: Path) -> list[Path]:
-    """The plugin's Markdown files, whose event lines are checked against its event table."""
-    return sorted(path for path in directory.rglob("*.md") if path.is_file())
+    """The plugin's Markdown files, whose event lines are checked against its event table. Its changelog is left
+    out: release-please writes it from commit subjects, so an event line quoted there is history, not a message the
+    skills send, and refusing it would fail the release pull request (design D8)."""
+    changelog = directory / CHANGELOG
+    return sorted(path for path in directory.rglob("*.md") if path.is_file() and path != changelog)
 
 
 def without_fences(text: str) -> str:

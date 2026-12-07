@@ -15,6 +15,10 @@
   them valid. Verify with `uv run scripts/check.py`.
 - [x] 1.4 Update README's description of what the check validates, and verify that `uv run scripts/check.py` passes,
   since the tests read README.
+- [x] 1.5 Leave the plugin's `CHANGELOG.md` out of the event-line scan (design D8, from Claude's review). Add a test
+  that a changelog quoting an undefined event line is valid and not an input, while a `CHANGELOG.md` deeper in the
+  plugin is still scanned. The test must fail against the previous `catalogue.py`. Verify with
+  `uv run scripts/check.py`.
 
 ## 2. release-please's config, manifest and workflow
 

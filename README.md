@@ -33,6 +33,27 @@ A repository, or a workspace folder, enables plugins in its project `.claude/set
 Claude Code offers to install the marketplace and the enabled plugins when you trust the folder. A plugin's skills are
 named after it, such as `/troupe-coordination:worker`.
 
+## Releases
+
+Each plugin is released on its own by [release-please](https://github.com/googleapis/release-please), the way troupe
+releases its packages. Claude Code gives people a new copy of a plugin only when its version changes, so a merged change
+reaches them once it's released, and not before.
+
+- Each plugin is a component in [`release-please-config.json`](release-please-config.json), and
+  [`.release-please-manifest.json`](.release-please-manifest.json) records the version it was last released at.
+- On each push to `main`, the release workflow opens or updates one release pull request. That pull request moves each
+  changed plugin's version in its `plugin.json`, its entry in `.claude-plugin/marketplace.json` and the manifest, and
+  adds to its `CHANGELOG.md`. Merging it tags each release `<plugin>-v<version>` and publishes it.
+- A commit under a plugin's directory releases that plugin when it's a `feat`, `fix`, `perf`, `revert` or `docs`, or
+  marked breaking. Its Markdown is the product, so `docs` counts. Before `1.0.0`, a `feat` or breaking change moves
+  the minor version, and the rest the patch. `chore`, `refactor`, `test`, `build`, `ci` and `style` release nothing
+  on their own.
+- Don't change a version by hand. The check refuses a version that differs between the three files.
+
+The release pull request is opened with the `troupe-run-release` App's token, from the `release` environment, which
+only `main` can use. Its commits are signed off by the App's bot. Those settings are declared in
+troupe-run/infrastructure.
+
 This repository is public. Nothing personal goes in it: no local paths, notification preferences or account details.
 Those belong in a person's own settings, or in their own tooling plugin.
 
@@ -54,7 +75,8 @@ uv run scripts/check.py
 ```
 
 It runs its own tests and validates the marketplace manifest, every plugin it lists and every skill's frontmatter
-(`scripts/catalogue.py`). It also checks that a plugin's entry and its `plugin.json` give the same `version`, that a
+(`scripts/catalogue.py`). It also checks that a plugin's entry and its `plugin.json` both give the same `version`, that
+each plugin is a release component writing both, with the version the release manifest records (see "Releases"), that a
 plugin's `contract/events.json` is well formed, and that every event line the plugin's Markdown shows names an event
 or reply that table defines. A failure prints `check: <gate> failed` and what to fix.
 

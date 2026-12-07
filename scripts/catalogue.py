@@ -77,6 +77,22 @@ LISTING_MAX = 1536
 """Claude Code's skill listing keeps this much of `description` and `when_to_use` together."""
 COMPATIBILITY_MAX = 500
 
+VERSION_FORMAT = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+"""A plugin's version: `<major>.<minor>.<patch>`, the form release-please writes (the release-plugins change)."""
+
+RELEASE_CONFIG = Path("release-please-config.json")
+RELEASE_MANIFEST = Path(".release-please-manifest.json")
+"""release-please's config and manifest. Each listed plugin is a component of its own, writing its version into
+its plugin.json and its marketplace entry (the release-plugins change, design D1 and D7)."""
+RELEASE_TYPE = "simple"
+PLUGIN_VERSION_FILE = {"type": "json", "path": PLUGIN_MANIFEST.as_posix(), "jsonpath": "$.version"}
+
+
+def marketplace_version_file(name: str) -> dict[str, str]:
+    """The extra file that writes the plugin's version into its marketplace entry."""
+    return {"type": "json", "path": f"/{MANIFEST.as_posix()}", "jsonpath": f"$.plugins[?(@.name=='{name}')].version"}
+
+
 EXCLUDED_DIRECTORIES = frozenset({".git", "openspec"})
 """Top-level directories whose SKILL.md files aren't skills (design D6)."""
 
@@ -131,6 +147,16 @@ class Report:
                     f"isn't a key {where.rstrip('.') or 'this file'} takes; it takes {', '.join(sorted(known))}",
                     "correct its spelling, or, if Claude Code documents it, add it to scripts/catalogue.py",
                 )
+
+
+@dataclass(frozen=True)
+class Component:
+    """A listed plugin as release-please sees it: its name, its directory relative to the root, and its version
+    when plugin.json and the entry give the same valid one (None when that's already been reported)."""
+
+    name: str
+    directory: str
+    version: str | None
 
 
 # --- Reading --------------------------------------------------------------------------------------
@@ -237,7 +263,8 @@ def check_marketplace(root: Path, report: Report) -> None:
     elif not isinstance(plugins, list):
         report.add(shown, "plugins", "isn't an array", "make it an array of plugin entries")
     else:
-        check_entries(root, shown, plugins, report)
+        components, claimed = check_entries(root, shown, plugins, report)
+        check_release(root, components, claimed, required=bool(plugins), report=report)
 
 
 def _check_marketplace_name(shown: str, data: Mapping[str, object], report: Report) -> None:
@@ -297,8 +324,15 @@ def _check_optional_strings(
 # --- Plugin entries -------------------------------------------------------------------------------
 
 
-def check_entries(root: Path, shown: str, entries: Sequence[object], report: Report) -> None:
+def check_entries(
+    root: Path, shown: str, entries: Sequence[object], report: Report
+) -> tuple[list[Component], set[str]]:
+    """Every entry's problems. Returns the entries that are release components (a valid name and directory),
+    and every directory an entry's source names, valid or not, so a package isn't reported as having no plugin
+    when its entry's fault is already reported."""
     seen: set[str] = set()
+    components: list[Component] = []
+    claimed: set[str] = set()
     for index, entry in enumerate(entries):
         where = f"plugins[{index}]"
         if not isinstance(entry, dict):
@@ -311,10 +345,39 @@ def check_entries(root: Path, shown: str, entries: Sequence[object], report: Rep
                 report.add(shown, f"{where}.name", f"{name!r} is already another entry's name", "give each plugin its own name")
             seen.add(name)
         _check_entry_fields(shown, where, entry, report)
+        source = entry.get("source")
+        if isinstance(source, str):
+            claimed.add(source.removeprefix("./").rstrip("/"))
         directory = _check_source(root, shown, where, entry, report)
         if directory is not None:
-            check_plugin_manifest(root, directory, name, report, entry.get("version"))
+            entry_version = _check_entry_version(shown, where, entry, report)
+            version = check_plugin_manifest(root, directory, name, report, entry.get("version"))
             check_event_table(root, directory, report)
+            if name is not None:
+                relative = directory.relative_to(root.resolve()).as_posix()
+                agreed = version if version is not None and version == entry_version else None
+                components.append(Component(name, relative, agreed))
+    return components, claimed
+
+
+def _check_entry_version(shown: str, where: str, entry: Mapping[str, object], report: Report) -> str | None:
+    """The entry's version when it's a valid one. release-please writes it, and skips an entry that has none
+    (design D7), so it's required. A non-string is already reported with the entry's other fields."""
+    version = entry.get("version")
+    if "version" not in entry:
+        report.add(
+            shown,
+            f"{where}.version",
+            "is missing",
+            "add the plugin's version, the same as its plugin.json's; release-please moves both",
+        )
+        return None
+    if not isinstance(version, str):
+        return None
+    if not VERSION_FORMAT.match(version):
+        report.add(shown, f"{where}.version", f"{version!r} isn't a version", "write it as <major>.<minor>.<patch>")
+        return None
+    return version
 
 
 def _check_entry_name(shown: str, where: str, entry: Mapping[str, object], report: Report) -> str | None:
@@ -383,21 +446,28 @@ def _check_source(root: Path, shown: str, where: str, entry: Mapping[str, object
 
 def check_plugin_manifest(
     root: Path, directory: Path, name: str | None, report: Report, entry_version: object = None
-) -> None:
-    """The plugin's plugin.json, if it has one. With no valid entry name (already reported), its keys
-    are still checked, but its name has nothing to match. When the entry and plugin.json both give a
-    version, they must agree: Claude Code reads plugin.json's, so a different entry version would
-    mislead (the skills-plugins change, design D11)."""
+) -> str | None:
+    """The plugin's plugin.json, which every listed plugin needs: release-please writes the plugin's
+    version there (the release-plugins change, design D7). With no valid entry name (already reported),
+    its keys are still checked, but its name has nothing to match. Its version is required, and must
+    agree with the entry's: Claude Code reads plugin.json's, so a different entry version would mislead
+    (the skills-plugins change, design D11). Returns the version when it's a valid one."""
     path = directory / PLUGIN_MANIFEST
-    if not path.is_file():
-        return
     shown = path.relative_to(root.resolve()).as_posix()
+    if not path.is_file():
+        report.add(
+            shown,
+            "file",
+            "is missing",
+            f'add it with "name": "{name or "<the entry\'s name>"}" and the plugin\'s "version"',
+        )
+        return None
     data = read_json(path, shown, report)
     if data is None:
-        return
+        return None
     if not isinstance(data, dict):
-        report.add(shown, "json", "isn't a JSON object", 'make it an object with "name"')
-        return
+        report.add(shown, "json", "isn't a JSON object", 'make it an object with "name" and "version"')
+        return None
     report.unknown_keys(shown, "", data, PLUGIN_MANIFEST_KEYS)
     manifest_name = data.get("name")
     if not isinstance(manifest_name, str) or not manifest_name:
@@ -411,7 +481,12 @@ def check_plugin_manifest(
         )
     _check_optional_strings(shown, "", data, ("description", "version", "license"), report)
     version = data.get("version")
-    if isinstance(version, str) and isinstance(entry_version, str) and version != entry_version:
+    if "version" not in data:
+        report.add(shown, "version", "is missing", "add the plugin's version, the same as its marketplace entry's")
+    elif isinstance(version, str) and not VERSION_FORMAT.match(version):
+        report.add(shown, "version", f"{version!r} isn't a version", "write it as <major>.<minor>.<patch>")
+        version = None
+    elif isinstance(version, str) and isinstance(entry_version, str) and version != entry_version:
         report.add(
             shown,
             "version",
@@ -421,6 +496,156 @@ def check_plugin_manifest(
     keywords = data.get("keywords")
     if "keywords" in data and not (isinstance(keywords, list) and all(isinstance(k, str) for k in keywords)):
         report.add(shown, "keywords", "isn't an array of strings", "make it one, or remove it")
+    return version if isinstance(version, str) else None
+
+
+# --- Releases -------------------------------------------------------------------------------------
+
+
+def check_release(
+    root: Path, components: Sequence[Component], claimed: set[str], *, required: bool, report: Report
+) -> None:
+    """release-please's config and manifest against the catalogue (spec: catalogue-validation, "Every listed
+    plugin is a release component" and "The release manifest records each plugin's version"). Each fault checked
+    here is one release-please passes over without failing (design D7). The files are needed once a plugin is
+    listed; a marketplace with none needs no release setup, but a file that exists is checked."""
+    packages = _check_release_config(root, components, claimed, required, report)
+    _check_release_manifest(root, components, packages, required, report)
+
+
+def _read_release_file(root: Path, relative: Path, required: bool, what: str, report: Report) -> dict | None:
+    shown = relative.as_posix()
+    path = root / relative
+    if not path.is_file():
+        if required:
+            report.add(shown, "file", "is missing", f"add it, with {what} (README, \"Releases\")")
+        return None
+    data = read_json(path, shown, report)
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        report.add(shown, "json", "isn't a JSON object", f"make it an object with {what}")
+        return None
+    return data
+
+
+def _check_release_config(
+    root: Path, components: Sequence[Component], claimed: set[str], required: bool, report: Report
+) -> set[str] | None:
+    """The config's packages, or None when they can't be read (already reported)."""
+    shown = RELEASE_CONFIG.as_posix()
+    data = _read_release_file(root, RELEASE_CONFIG, required, '"signoff" and one package per plugin', report)
+    if data is None:
+        return None
+    signoff = data.get("signoff")
+    if not isinstance(signoff, str) or not signoff.strip():
+        report.add(
+            shown,
+            "signoff",
+            "is missing or empty, but main requires DCO and the release pull request's commits must be signed off",
+            "set it to the release App's bot, \"<name> <email>\", as troupe's config does",
+        )
+    packages = data.get("packages")
+    if not isinstance(packages, dict):
+        report.add(shown, "packages", "is missing or isn't an object", "make it an object with one package per plugin")
+        return None
+    for component in components:
+        package = packages.get(component.directory)
+        where = f"packages.{component.directory}"
+        if component.directory not in packages:
+            report.add(
+                shown,
+                where,
+                f"is missing, so plugin {component.name!r} is never released",
+                f'add a package for it: "component": "{component.name}", "release-type": "{RELEASE_TYPE}" and its '
+                "two extra files",
+            )
+        elif not isinstance(package, dict):
+            report.add(shown, where, "isn't an object", f'make it an object with "component": "{component.name}"')
+        else:
+            _check_package(shown, where, component, package, report)
+    for directory in packages:
+        if directory not in claimed:
+            report.add(
+                shown,
+                f"packages.{directory}",
+                "isn't a listed plugin's directory",
+                "remove the package, or list its plugin in .claude-plugin/marketplace.json",
+            )
+    return set(packages)
+
+
+def _check_package(
+    shown: str, where: str, component: Component, package: Mapping[str, object], report: Report
+) -> None:
+    if package.get("component") != component.name:
+        report.add(
+            shown,
+            f"{where}.component",
+            f"is {package.get('component')!r}, not the plugin's name",
+            f'set it to "{component.name}", which names its tags and changelog',
+        )
+    if package.get("release-type") != RELEASE_TYPE:
+        report.add(
+            shown,
+            f"{where}.release-type",
+            f"is {package.get('release-type')!r}, not {RELEASE_TYPE!r}",
+            f'set it to "{RELEASE_TYPE}": the version files are its extra files (design D1)',
+        )
+    extra_files = package.get("extra-files")
+    written = extra_files if isinstance(extra_files, list) else []
+    for needed, place in (
+        (PLUGIN_VERSION_FILE, "its plugin.json"),
+        (marketplace_version_file(component.name), "its entry in .claude-plugin/marketplace.json"),
+    ):
+        if needed not in written:
+            report.add(
+                shown,
+                f"{where}.extra-files",
+                f"doesn't write the version into {place}",
+                f"add {json.dumps(needed)}",
+            )
+
+
+def _check_release_manifest(
+    root: Path, components: Sequence[Component], packages: set[str] | None, required: bool, report: Report
+) -> None:
+    shown = RELEASE_MANIFEST.as_posix()
+    data = _read_release_file(root, RELEASE_MANIFEST, required, "each plugin's directory and its version", report)
+    if data is None:
+        return
+    by_directory = {component.directory: component for component in components}
+    expected = packages if packages is not None else set(by_directory)
+    for directory in sorted(expected - set(data)):
+        component = by_directory.get(directory)
+        version = component.version if component is not None and component.version else "<its version>"
+        report.add(
+            shown,
+            directory,
+            "is missing, but release-please-config.json has its package",
+            f'add "{directory}": "{version}"',
+        )
+    for directory, version in data.items():
+        if directory not in expected:
+            report.add(
+                shown,
+                directory,
+                "isn't a package in release-please-config.json",
+                "remove it, or add its package there",
+            )
+            continue
+        if not isinstance(version, str) or not VERSION_FORMAT.match(version):
+            report.add(shown, directory, f"{version!r} isn't a version", "write it as <major>.<minor>.<patch>")
+            continue
+        component = by_directory.get(directory)
+        if component is not None and component.version is not None and version != component.version:
+            report.add(
+                shown,
+                directory,
+                f"is {version!r}, but plugin {component.name!r} is at {component.version!r} in its plugin.json and "
+                "marketplace entry",
+                "give all three the same version; release-please moves them together, so don't bump one by hand",
+            )
 
 
 # --- Event tables ---------------------------------------------------------------------------------
@@ -814,7 +1039,7 @@ SKILL_KEYS: Mapping[str, tuple[Callable[[object], bool], str]] = {
 
 def inputs(root: Path) -> list[Path]:
     """Every file the validation reads, for the check that no skipped path is one (design D9)."""
-    files = [root / MANIFEST]
+    files = [root / MANIFEST, root / RELEASE_CONFIG, root / RELEASE_MANIFEST]
     manifest = root / MANIFEST
     if manifest.is_file():
         try:

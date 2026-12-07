@@ -3,8 +3,8 @@
 ## MODIFIED Requirements
 
 ### Requirement: A plugin's version agrees in both places
-A listed plugin's marketplace entry and its `plugin.json` SHALL both give a `version`, as `<major>.<minor>.<patch>`, and
-the two SHALL be equal. Release-please writes the version into both files and skips a file that has none, so a missing
+A listed plugin SHALL have a `plugin.json`, and it and the plugin's marketplace entry SHALL both give a `version`, as
+`<major>.<minor>.<patch>`, and the two SHALL be equal. Release-please writes the version into both files and skips a file that has none, so a missing
 version is an error rather than something it fills in later.
 
 #### Scenario: Two versions for one plugin
@@ -19,6 +19,10 @@ version is an error rather than something it fills in later.
 - **WHEN** a plugin's `plugin.json` says `"version": "0.1.0"` and its marketplace entry gives none
 - **THEN** the validation fails, naming the entry's `version` and saying to add the plugin's version
 
+#### Scenario: No plugin.json
+- **WHEN** a listed plugin's directory has no `.claude-plugin/plugin.json`
+- **THEN** the validation fails, naming the file and saying to add it with the plugin's name and version
+
 #### Scenario: A version that isn't one
 - **WHEN** a plugin's `plugin.json` says `"version": "latest"`
 - **THEN** the validation fails, naming `version` and the form a version takes
@@ -26,14 +30,18 @@ version is an error rather than something it fills in later.
 ## ADDED Requirements
 
 ### Requirement: Every listed plugin is a release component
-`release-please-config.json` SHALL be a JSON object whose `packages` has exactly one package per listed plugin, keyed by
-the plugin's directory without `./`, and no other. Each package SHALL have `component` equal to the plugin's name and
-`release-type` `simple`. Its `extra-files` SHALL write `$.version` in `.claude-plugin/plugin.json` and the plugin's
-entry's version in `/.claude-plugin/marketplace.json`. The config SHALL set `signoff`.
+Once a plugin is listed, `release-please-config.json` SHALL be a JSON object whose `packages` has one package per
+listed plugin, keyed by its directory without `./`, and no other. Each package SHALL have `component` equal to the
+plugin's name and `release-type` `simple`, and its `extra-files` SHALL write `$.version` in `.claude-plugin/plugin.json`
+and the plugin's entry's version in `/.claude-plugin/marketplace.json`.
 
 #### Scenario: The published config
 - **WHEN** the validation runs on this repository
 - **THEN** both plugins are components, each writing both version files, and the config is valid
+
+#### Scenario: No plugins and no release files
+- **WHEN** the manifest lists no plugins and neither release file exists
+- **THEN** it's valid
 
 #### Scenario: A plugin with no component
 - **WHEN** the manifest lists a plugin whose directory isn't a package in `release-please-config.json`
@@ -46,6 +54,9 @@ entry's version in `/.claude-plugin/marketplace.json`. The config SHALL set `sig
 #### Scenario: A component that doesn't write the marketplace
 - **WHEN** a plugin's package has no extra file for its entry in `.claude-plugin/marketplace.json`
 - **THEN** the validation fails, naming the package's `extra-files` and the entry it must write
+
+### Requirement: Release pull requests are signed off
+`release-please-config.json` SHALL set a non-empty `signoff`, the release App's bot that signs the release pull request's commits.
 
 #### Scenario: No sign-off
 - **WHEN** `release-please-config.json` has no `signoff`

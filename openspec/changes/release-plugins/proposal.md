@@ -36,8 +36,8 @@ App here. This change is step 2, the part in this repository.
 
 Out of scope:
 
-- Whether the marketplace sets `autoUpdate`. The key goes on `marketplace` in troupe-run/infrastructure's
-  `tofu/claude-plugins.json` (infrastructure#531), not here, and it waits on the owner's decision.
+- `autoUpdate` for the marketplace. The owner decided on 2026-12-08 to set it to `true`. It's a key in
+  troupe-run/infrastructure's `tofu/claude-plugins.json`, so it's done there, in infrastructure#540.
 - The infrastructure side (environment, ruleset, labels, the guard's exemption, protected paths for auto-merge). That's
   infrastructure#529, merged.
 - troupe's after-release checks (release tags, release notes) and its bundle and pinning jobs. See design.md.

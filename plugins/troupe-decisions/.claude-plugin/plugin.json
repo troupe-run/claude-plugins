@@ -1,6 +1,6 @@
 {
   "name": "troupe-decisions",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The discuss-decision skill: work one troupe-run Decision issue with the owner to a recorded outcome, or triage them all.",
   "author": {
     "name": "troupe-run"

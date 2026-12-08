@@ -1,6 +1,6 @@
 {
   "name": "troupe-coordination",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The worker and orchestrator skills for troupe-run, and the contract between them and a tooling plugin: an event table, overrides and an operations list.",
   "author": {
     "name": "troupe-run"

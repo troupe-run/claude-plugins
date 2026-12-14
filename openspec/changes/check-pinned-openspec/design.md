@@ -47,7 +47,8 @@ troupe measured the first fetch after a pin moves at 1.5 s.
 
 ### D1. Port troupe's script, reusing the guard's reading and refusal
 
-`scripts/openspec_pinned.py` is troupe's, with only its docstrings changed to name this repository's specs. It reads
+`scripts/openspec_pinned.py` is troupe's, with only inline script metadata (so `uv run` picks Python 3.14), a note
+that it's a copy, and the missing-guard refusal below added. It reads
 the pin, finds a runner for exactly that version, and calls
 `guard.openspec_strict(root, guard.OpenSpecScope(everything=True), run, notes)`. So the JSON reading, the exit-status
 cross-check and the refusal text are the guard's own and arrive by delivery. Keeping it the same as troupe's file means
@@ -133,4 +134,5 @@ quality-check), and adding scopes for a check that takes seconds isn't worth the
 - [A delivery changes the reused guard functions' signatures] → The gate's unit tests call them through the real
   `guard.py`, and infrastructure's delivery preview runs the check's own tests (`--delivery`), so the delivery fails
   before it lands.
-- [This file and troupe's drift apart] → D1 keeps them the same file but for docstrings, so a diff shows any drift.
+- [This file and troupe's drift apart] → D1 keeps them the same file but for three small additions, so a diff shows
+  any drift.

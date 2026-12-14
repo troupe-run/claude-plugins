@@ -16,7 +16,11 @@ frontmatter with, and lizard, which the delivered complexity gate runs.
 The gates are the check's own tests and the catalogue validation (scripts/catalogue.py), plus,
 once troupe-run/infrastructure has delivered scripts/quality_gates.py, the complexity and size of
 what the work adds or edits since --base (or since it left origin/main), and on CI's leg
-(QUALITY_GATES_LEG=true) the dependency audit. Coverage and mutation testing are off here (owner,
+(QUALITY_GATES_LEG=true) the dependency audit. Every local run also validates OpenSpec strictly
+with the version .github/workflows/guard.yml pins as OPENSPEC_VERSION, from an `openspec` on PATH at
+that version or npx, and refuses when it can't have that version; on GitHub Actions it leaves that
+to the guard job (spec: openspec-gate; check-pinned-openspec design D6). So it needs Node (npx) or
+the pinned OpenSpec on PATH. Coverage and mutation testing are off here (owner,
 2026-12-06): the marketplace holds JSON and Markdown.
 
 With --delivery, it runs what troupe-run/infrastructure runs on this repository's main with a
@@ -43,6 +47,9 @@ LEG = "QUALITY_GATES_LEG"
 QUALITY_GATES = Path("scripts") / "quality_gates.py"
 CATALOGUE = Path("scripts") / "catalogue.py"
 GUARD = Path("scripts") / "guard.py"
+OPENSPEC_GATE = Path("scripts") / "openspec_pinned.py"
+"""OpenSpec's strict validation at the version the guard pins on GitHub, read from guard.yml, so a
+change the guard would refuse is refused here first (spec: openspec-gate)."""
 
 NOT_DELIVERED = (
     "scripts/quality_gates.py isn't delivered yet, so complexity, size and audit don't run "
@@ -76,8 +83,9 @@ def gates(root: Path, env: Mapping[str, str], base: str | None = None) -> tuple[
     """The gates in order (design D7), and a notice when the delivered ones can't run yet."""
     leg = on_leg(env)
     catalogue = ("catalogue", [sys.executable, str(root / CATALOGUE)])
+    openspec = ("openspec strict", [sys.executable, str(root / OPENSPEC_GATE)])
     if not (root / QUALITY_GATES).is_file():
-        return [script_tests(), catalogue], NOT_DELIVERED
+        return [script_tests(), catalogue, openspec], NOT_DELIVERED
     measures = str(root / QUALITY_GATES)
     on_base = ["--base", base] if base else []
     audit = [("audit", [sys.executable, measures, "audit", *on_base])] if leg else []
@@ -87,6 +95,7 @@ def gates(root: Path, env: Mapping[str, str], base: str | None = None) -> tuple[
         ("complexity", [sys.executable, measures, "complexity", *on_base]),
         ("size", [sys.executable, measures, "size", *on_base]),
         catalogue,
+        openspec,
         *audit,
     ], None
 

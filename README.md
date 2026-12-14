@@ -64,8 +64,8 @@ You need:
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). It brings the Python the check runs on, and the
   check's packages.
 - git and the [GitHub CLI](https://cli.github.com/).
-- To propose a change: [Node](https://nodejs.org) and the [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI,
-  `npm install --global @fission-ai/openspec`.
+- [Node](https://nodejs.org), which brings npx: the check runs OpenSpec through it. To propose a change you also need
+  the [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI, `npm install --global @fission-ai/openspec`.
 
 Then run the check, which is the same one CI runs and, once the guard is delivered, the one that runs before every
 commit:
@@ -79,6 +79,15 @@ It runs its own tests and validates the marketplace manifest, every plugin it li
 each plugin is a release component writing both, with the version the release manifest records (see "Releases"), that a
 plugin's `contract/events.json` is well formed, and that every event line the plugin's Markdown shows names an event
 or reply that table defines. A failure prints `check: <gate> failed` and what to fix.
+
+Its last local gate, `openspec strict` (`scripts/openspec_pinned.py`), validates every spec and active change strictly
+with exactly the OpenSpec version the guard pins on GitHub, `OPENSPEC_VERSION` in `.github/workflows/guard.yml`, read on
+every run. It uses an `openspec` on PATH if that reports the pin, and otherwise
+`npx --yes --prefer-offline @fission-ai/openspec@<pin>`. With npm's cache warm it takes under a second, and it works
+offline once npm has cached the pin, in its own cache shared by every checkout on the machine. When it can't have that
+version (no Node, offline before the first fetch, another version) it fails and says what to install; it never skips or
+uses another version. CI's `check` job doesn't run it, and says so: the guard job runs the same validation at the same
+pin.
 
 Every change follows the path in the org's
 [contributing guide](https://github.com/troupe-run/.github/blob/main/CONTRIBUTING.md): an issue, an OpenSpec change on

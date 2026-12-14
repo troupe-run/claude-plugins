@@ -68,23 +68,39 @@ class Fixture(unittest.TestCase):
 
 
 class GateOrderTests(Fixture):
-    def test_before_the_delivery_the_tests_and_catalogue_run_and_a_line_says_the_rest_dont(self) -> None:
+    def test_before_the_delivery_the_tests_catalogue_and_openspec_run_and_a_line_says_the_rest_dont(self) -> None:
         code, out = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue"]])
+        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue", "openspec strict"]])
         self.assertIn(f"check: {check.NOT_DELIVERED}", out)
 
-    def test_after_the_delivery_complexity_and_size_run_before_the_catalogue_and_no_audit_off_the_leg(self) -> None:
+    def test_after_the_delivery_complexity_and_size_run_before_the_catalogue_and_openspec_and_no_audit_off_the_leg(
+        self,
+    ) -> None:
         self.deliver_quality_gates()
         code, out = self.main()
         self.assertEqual(code, 0)
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "complexity", "size", "catalogue"]])
+        self.assertEqual(
+            self.run_gates.calls, [["check.py tests", "complexity", "size", "catalogue", "openspec strict"]]
+        )
         self.assertNotIn("isn't delivered", out)
 
-    def test_cis_leg_runs_the_audit_after_the_catalogue(self) -> None:
+    def test_cis_leg_runs_the_audit_after_the_openspec_gate(self) -> None:
         self.deliver_quality_gates()
         self.main(env={"QUALITY_GATES_LEG": "true", "GITHUB_ACTIONS": "true"})
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "complexity", "size", "catalogue", "audit"]])
+        self.assertEqual(
+            self.run_gates.calls,
+            [["check.py tests", "complexity", "size", "catalogue", "openspec strict", "audit"]],
+        )
+
+    def test_the_openspec_gate_runs_this_checkouts_openspec_pinned_script_with_no_arguments(self) -> None:
+        for delivered in (False, True):
+            with self.subTest(delivered=delivered):
+                if delivered:
+                    self.deliver_quality_gates()
+                steps, _ = check.gates(self.root, {})
+                commands = [command for label, command in steps if label == "openspec strict"]
+                self.assertEqual(commands, [[sys.executable, str(self.root / "scripts/openspec_pinned.py")]])
 
     def test_base_is_passed_to_each_delivered_gate(self) -> None:
         self.deliver_quality_gates()
@@ -190,7 +206,7 @@ class HookActivationTests(Fixture):
         code, _ = self.main()
         self.assertEqual(code, 0)
         self.assertEqual(self.git("config", "--get", "core.hooksPath").stdout, "")
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue"]])
+        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue", "openspec strict"]])
 
     def test_after_the_guard_is_delivered_its_activation_runs_and_its_notice_is_printed(self) -> None:
         self.git("init", "-q")
@@ -199,7 +215,7 @@ class HookActivationTests(Fixture):
         self.assertEqual(code, 0)
         self.assertTrue((self.root / "activated").exists())
         self.assertIn("check: turned the git hooks on (stand-in)", out.splitlines())
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue"]])
+        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue", "openspec strict"]])
 
     def test_a_worktrees_git_file_counts_as_a_checkout(self) -> None:
         (self.root / ".git").write_text("gitdir: elsewhere\n")
@@ -212,7 +228,7 @@ class HookActivationTests(Fixture):
         code, _ = self.main()
         self.assertEqual(code, 0)
         self.assertFalse((self.root / "activated").exists())
-        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue"]])
+        self.assertEqual(self.run_gates.calls, [["check.py tests", "catalogue", "openspec strict"]])
 
 
 if __name__ == "__main__":

@@ -1,13 +1,9 @@
-# What a change to these paths needs from scripts/check.py. Read by scripts/guard.py before each commit, once the
-# guard is delivered from troupe-run/infrastructure. A path in no group needs the full check. This file is this
-# repository's own; it isn't delivered. Changing it runs the full check. CI ignores it and always runs the full check.
+# What a change to these paths needs from scripts/check.py. Read by scripts/guard.py before each commit. A path in no
+# group needs the full check. This file is this repository's own; it isn't delivered. CI ignores it and always runs
+# the full check.
 version = 1
 
-# Only OpenSpec's changes and specs. The catalogue validation leaves openspec/ out of its walk, and no test reads a
-# file under it; scripts/tests/test_declarations.py fails if either does (design D9). The one exception is the
-# delivered size gate, which measures every changed file: CI runs it on every pull request. README.md and CLAUDE.md
-# aren't skipped (the tests read them), nor are .claude/ and .agents/ (the validation checks the skills there).
-[skip]
-paths = ["openspec/**"]
-
+# No skip group: no path is left that no gate reads. openspec/ was skipped until the check's `openspec strict` gate
+# began reading it (check-pinned-openspec design D7), and an OpenSpec-only commit is the one that gate exists for.
+# scripts/tests/test_declarations.py fails if a group comes back.
 # No scopes: the full check takes a few seconds.

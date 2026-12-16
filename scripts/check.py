@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.14"
+# requires-python = ">=3.15"
 # dependencies = ["lizard==1.26.1", "pyyaml==6.0.3"]
 # ///
 """Run every quality gate, in order, stopping at the first failure.

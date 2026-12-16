@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.14"
+# requires-python = ">=3.15"
 # dependencies = []
 # ///
 """OpenSpec's strict validation, run locally with exactly the version the guard pins on GitHub.

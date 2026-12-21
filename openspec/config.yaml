@@ -43,5 +43,8 @@ context: |
     troupe-run/infrastructure's specs and issues), then ask with findings, options and a recommendation.
   - Keep specs, code, tests and contributor docs in agreement; change them together.
   - Commit in small steps with messages that say why.
-  - Before archiving, wait for Claude's review of the last push and act on each finding by its tier, as
-    troupe-run/infrastructure's docs/development-workflow.md ("Claude's review") says.
+  - Before archiving, wait for Claude's review of the last push and act on each finding by its tier: fix or answer
+    every must-fix and nit, resolve only nits, and raise decisions and disputed must-fixes with the owner. The
+    review resolves its own must-fixes once they're addressed, and its own nits once a push has fixed them, so a nit
+    fixed by a push needn't be resolved by hand (troupe-run/infrastructure's docs/development-workflow.md, "Claude's
+    review").

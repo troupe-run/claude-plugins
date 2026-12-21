@@ -83,6 +83,10 @@ This skill points to them; read them there.
   (worktrees, board cards, triage) stays yours.
 - A worker force-pushes its own pull request's branch itself, as the repository's docs allow. Don't relay that as an
   owner action unless a guard refused it.
+- The same goes for a probe pull request the owner opened: once its results are read, the worker closes it and
+  deletes its branch itself, as
+  [pull-requests.md, "A probe pull request"](https://github.com/troupe-run/infrastructure/blob/main/docs/pull-requests.md#a-probe-pull-request)
+  says. Every other close, reopen and branch delete is relayed to the owner.
 - When the owner must act in a worker's session (`needs attention`, or a worker that can't answer), ask with
   `AskUserQuestion`, naming the worker and the prompt, with "Take me there" first (plus "Later"). On "Take me there",
   `focus` the worker, then check a minute later that it's no longer waiting.
@@ -164,8 +168,9 @@ written before saying it's safe.
   (`gh pr merge <n> -R troupe-run/<repo> --auto --rebase`) and the pull request's link.
 - The repository's docs say what a merge needs: the merge method, sign-off, and how to retest a pull request after
   main moves. Check them before you pass on a merge.
-- A bypass merge skips the queue's run. Before the owner bypasses, the worker rebases onto main and runs the full
-  check, and CI passes on that head.
+- A bypass merge skips the queue's run, so check that the worker has done what
+  [pull-requests.md, "Bypassing the queue"](https://github.com/troupe-run/infrastructure/blob/main/docs/pull-requests.md#working-on-a-pull-request)
+  asks before you pass on a bypass.
 
 ## 6. After a merge
 

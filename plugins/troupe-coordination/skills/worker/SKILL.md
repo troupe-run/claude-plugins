@@ -40,12 +40,17 @@ and a repository's docs disagree on how to do the work, the docs win: tell the o
   permission check refuses, merges, queueing, closing or reopening pull requests, deletes, and resolving decision
   threads. Never take another command or API to get round a refusal, unless the workflow doc names that route as
   allowed. Send the orchestrator a `blocked` event with the exact command and a link to what it acts on.
+- The one exception to closes and deletes: a probe pull request the owner opened, which is never merged. Once you've
+  read its results, close it unmerged (`gh pr close <n>`) and delete its branch (`git push origin --delete
+  probe-<topic>`), as
+  [pull-requests.md, "A probe pull request"](https://github.com/troupe-run/infrastructure/blob/main/docs/pull-requests.md#a-probe-pull-request)
+  says. Every other close, reopen and branch delete stays the owner's.
 - Yours, where the repository's docs grant them: marking your own pull request ready once its review is clean
   (archive the OpenSpec change first, when no task waits on CI), and force-pushing your own pull request's branch
   with a lease on its full SHA. The docs say how; a guard prints the exact command when it refuses one.
 - To wait for a review, a push, a merge or CI, use `gh event listen` rather than polling, where the guard allows it.
-  The guard runs from your worktree's own copy, so a branch older than the guard's change that allows it refuses it:
-  poll instead, and don't rebase only for this.
+  [pull-requests.md, "Waiting on GitHub"](https://github.com/troupe-run/infrastructure/blob/main/docs/pull-requests.md#working-on-a-pull-request)
+  says what to do on a branch whose guard refuses it.
 
 ## Talking to the owner: through the orchestrator
 
@@ -79,8 +84,8 @@ Keep messages short. Put long material in a file or an issue comment and send th
   scope to finish sooner.
 - **The machine is shared** with other sessions. Never generate load yourself to test something (no busy loops, no
   loops of parallel processes): use the repository's own tool for it, and only while holding the slot where the
-  repository has one. In troupe that's `scripts/flake_hunt.py --load N`, with N of 2 and never more than 4, one hunt
-  at a time.
+  repository has one. In troupe that's `scripts/flake_hunt.py`, within the limits in troupe's
+  [contributing/flake-hunt.md](https://github.com/troupe-run/troupe/blob/main/contributing/flake-hunt.md).
 - **Leave no processes behind.** Before you report done, check that no test process you started is still running,
   with the patterns the orchestrator's brief gives you (`pgrep -fl '<pattern>'`). Read the list rather than trusting
   a count: a pattern can also match a `claude` session whose prompt quotes it, your own included, and those aren't

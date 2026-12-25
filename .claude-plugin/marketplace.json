@@ -8,7 +8,7 @@
     {
       "name": "troupe-coordination",
       "source": "./plugins/troupe-coordination",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "The worker and orchestrator skills: one session per piece of work, and one session the owner talks to, joined by a small message contract."
     },
     {

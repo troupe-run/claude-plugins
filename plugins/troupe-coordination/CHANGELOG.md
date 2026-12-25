@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/troupe-run/claude-plugins/compare/troupe-coordination-v0.2.0...troupe-coordination-v0.2.1) (2026-12-25)
+
+
+### Documentation
+
+* point the skills to the documented rules, and state the review's tiers ([d1b2d4d](https://github.com/troupe-run/claude-plugins/commit/d1b2d4dfe38b1b549d57592443e675e0e330abc3))
+
 ## [0.2.0](https://github.com/troupe-run/claude-plugins/compare/troupe-coordination-v0.1.0...troupe-coordination-v0.2.0) (2026-12-08)
 
 

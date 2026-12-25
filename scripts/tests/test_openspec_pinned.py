@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -44,13 +45,14 @@ def report(*items: tuple[str, str, bool, list[dict[str, str]]]) -> str:
 
 
 VALID = report(("spec", "runs", True, []), ("change", "a-change", True, []))
+TOO_LONG_MESSAGE = "Requirement text is too long (max 500 characters)"
 TOO_LONG = report(
     ("spec", "runs", True, []),
     (
         "change",
         "a-change",
         False,
-        [{"level": "ERROR", "path": "runs/spec.md", "message": "Requirement text is too long (max 500 characters)"}],
+        [{"level": "ERROR", "path": "runs/spec.md", "message": TOO_LONG_MESSAGE}],
     ),
 )
 
@@ -98,6 +100,28 @@ class Fixture(unittest.TestCase):
         out = io.StringIO()
         code = openspec_pinned.main(self.root, env or {}, stand.which, stand.run, out)
         return code, out.getvalue()
+
+    def guard_says(self, stand: Stand) -> tuple[guard.Decision, list[str]]:
+        """What the delivered guard says about the root when run as the gate runs it: the whole tree, through
+        the pinned runner, over a fresh stand-in with the same answers so the gate's own calls stay apart. A
+        test expects this in the gate's output rather than typing the guard's wording (delivered-wording-tests
+        design D1)."""
+        again = Stand(stand.on_path, stand.answers)
+        notes: list[str] = []
+        runner = openspec_pinned.pinned_runner(PIN, again.which, again.run)
+        decision = guard.openspec_strict(self.root, guard.OpenSpecScope(everything=True), runner, notes)
+        return decision, notes
+
+    def assert_gate_prints(self, out: str, decision: guard.Decision, notes: list[str]) -> None:
+        """The gate printed each of the guard's notes, and its refusal when it refused."""
+        for note in notes:
+            self.assertIn(note, out)
+        if decision.refused:
+            self.assertIn(decision.text(), out)
+
+    def assert_refused_by_openspec_strict(self, decision: guard.Decision) -> None:
+        self.assertTrue(decision.refused)
+        self.assertEqual(decision.rule, guard.OPENSPEC_RULE)
 
     def refused_pin(self) -> str:
         with self.assertRaises(openspec_pinned.PinError) as refused:
@@ -184,7 +208,13 @@ class VersionTests(Fixture):
         )
         code, out = self.gate(stand)
         self.assertEqual(code, 0)
-        self.assertIn("OpenSpec 2.0.0 validated 2 of 2 item(s), every spec and active change", out)
+        decision, notes = self.guard_says(stand)
+        self.assertFalse(decision.refused)
+        self.assertEqual(len(notes), 1)
+        self.assertIn(PIN, notes[0])
+        fed = len(json.loads(VALID)["items"])
+        self.assertEqual(re.findall(r"\d+", notes[0].replace(PIN, "")), [str(fed), str(fed)])  # judged, of
+        self.assert_gate_prints(out, decision, notes)
         self.assertTrue(all(key[0] == LOCAL for key, _ in stand.calls))
         self.assertEqual({limit for _, limit in stand.calls}, {guard.OPENSPEC_TIMEOUT_SECONDS})
 
@@ -217,10 +247,12 @@ class VersionTests(Fixture):
         )
         code, out = self.gate(stand)
         self.assertEqual(code, 1)
-        self.assertIn("guard: openspec-strict: 1 item(s) fail OpenSpec's strict validation", out)
-        self.assertIn("change a-change: openspec/changes/a-change/specs/runs/spec.md: [error]", out)
-        self.assertIn("too long (max 500 characters)", out)
-        self.assertIn("with OpenSpec 2.0.0", out)
+        decision, notes = self.guard_says(stand)
+        self.assert_refused_by_openspec_strict(decision)
+        self.assert_gate_prints(out, decision, notes)
+        for value in ("a-change", "runs/spec.md", TOO_LONG_MESSAGE):
+            self.assertIn(value, decision.problem)
+        self.assertIn(PIN, decision.fix)
 
     def test_no_npx_and_no_openspec_at_the_pin_is_refused_naming_both_fixes(self) -> None:
         stand = Stand({"openspec": LOCAL}, {(LOCAL, "--version"): (0, "2.4.0\n", "")})
@@ -288,7 +320,11 @@ class VersionTests(Fixture):
         )
         code, out = self.gate(stand)
         self.assertEqual(code, 1)
-        self.assertIn("couldn't read OpenSpec 2.0.0's result", out)
+        decision, notes = self.guard_says(stand)
+        self.assert_refused_by_openspec_strict(decision)
+        self.assert_gate_prints(out, decision, notes)
+        self.assertIn(PIN, decision.problem)
+        self.assertIn("oops", decision.problem)  # the stand-in's error output
 
     def test_openspec_runs_with_telemetry_off_and_no_token(self) -> None:
         env = openspec_pinned.quiet_env({"PATH": "/bin", "GITHUB_TOKEN": "secret"})

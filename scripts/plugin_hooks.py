@@ -135,7 +135,7 @@ def _handlers(
 def _check_handler(shown: str, where: str, handler: Mapping[str, object], report: Report) -> bool:
     """Whether the handler is a well-formed one, after reporting what isn't."""
     kind = handler.get("type")
-    if kind not in HANDLER_KEYS:
+    if not isinstance(kind, str) or kind not in HANDLER_KEYS:
         report.add(
             shown,
             f"{where}.type",
@@ -144,7 +144,7 @@ def _check_handler(shown: str, where: str, handler: Mapping[str, object], report
         )
         return False
     before = len(report.problems)
-    report.unknown_keys(shown, f"{where}.", handler, COMMON_HANDLER_KEYS | HANDLER_KEYS[str(kind)])
+    report.unknown_keys(shown, f"{where}.", handler, COMMON_HANDLER_KEYS | HANDLER_KEYS[kind])
     if kind == "command":
         command = handler.get("command")
         if not isinstance(command, str) or not command.strip():

@@ -27,17 +27,23 @@
 - [ ] 3.1 Add `plugins/troupe-rules/.claude-plugin/plugin.json` at `0.1.0`, its marketplace entry, and its package in
   `release-please-config.json` and `.release-please-manifest.json`, mirroring the other two plugins. Verify that
   `uv run scripts/check.py` passes
-- [ ] 3.2 Copy the four rules from `~/.claude-troupe/rules/` into `plugins/troupe-rules/rules/` under the same file
-  names, changing only the worktree rule's `~/Projects/troupe` sentence and the board rule's link to the other rule's
+- [ ] 3.2 Add the four rules to `plugins/troupe-rules/rules/`, from the current text the owner supplies, under the
+  same file names, changing only the worktree rule's local-path example and the board rule's link to the other rule's
   title (spec: session-rules, "The rules hold nothing personal and stand alone"). Verify with `diff` against each
-  source file that those are the only differences, and record the diffs in the pull request
+  supplied file that those are the only differences, and show the owner the two changed sentences (not the paths)
+  before committing
 - [ ] 3.3 Add `plugins/troupe-rules/hooks/hooks.json` with one `SessionStart` group, no matcher, running the loop in
   design D1. Tests against the real plugin: one `SessionStart` group with no matcher; the hook's output is exactly
-  the rule files in name order, each followed by a blank line; the rule files hold no `.md` link and no `~/` or
-  `/Users/` path. Verify with `uv run scripts/check.py`, which also prints the hook's size and headroom
+  the rule files in name order, each followed by a blank line; the rule files hold no `.md` link and no
+  home-directory path. Verify with `uv run scripts/check.py`, which also prints the hook's size and headroom
 - [ ] 3.4 Add `plugins/troupe-rules/README.md` saying what the plugin does, listing the four rules, and saying the hook
   runs at every session start, including after `/clear` and compaction. Add it to the README's plugin table, with
   "every troupe-run repository" under "Enabled in". Verify by reading both against the plugin-catalogue spec
+
+- [ ] 3.5 Test that the hook changes no files (spec: session-rules, "The hook only reads its own plugin"; design D7):
+  run it against a copy of the plugin in a temporary directory, with `HOME` set to another empty temporary
+  directory, and compare both trees before and after. Verify the test passes, and fails when the hook is changed to
+  `touch` a file
 
 ## 4. The rules in a live session
 
@@ -60,4 +66,3 @@
 - Open a draft pull request that closes #26, act on Claude's review of the last push, then mark it ready.
 - Archive the change on the branch before merging; merging is the owner's.
 - After the merge, comment on #26 with the pull request and the archived change, and check its card says Done.
-- Once the infrastructure follow-up lands, the owner deletes `~/.claude-troupe/rules/`.

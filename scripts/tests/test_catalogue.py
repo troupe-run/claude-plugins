@@ -101,7 +101,7 @@ class Fixture(unittest.TestCase):
         self.write(f"{directory}/.claude-plugin/plugin.json", json.dumps({"name": name, "version": version}))
 
     def lines(self) -> list[str]:
-        problems, _ = catalogue.validate(self.root)
+        problems, _, _ = catalogue.validate(self.root)
         return [str(problem) for problem in problems]
 
     def assert_only(self, *expected: str) -> None:
@@ -362,7 +362,7 @@ class SkillFrontmatterTests(Fixture):
         self.assertEqual(len(openspec), 6)
         self.assertEqual(len({path.resolve() for path in openspec}), 6)
         self.assertTrue(all(path.relative_to(REPOSITORY).parts[0] == ".agents" for path in openspec))
-        problems, _ = catalogue.validate(REPOSITORY)
+        problems, _, _ = catalogue.validate(REPOSITORY)
         self.assertEqual([str(problem) for problem in problems], [])
 
     def test_a_link_with_its_targets_name_is_checked_once(self) -> None:
@@ -574,7 +574,7 @@ class EventTableTests(Fixture):
     def test_the_published_event_table_is_valid_and_its_docs_hold_event_lines_the_scan_reads(self) -> None:
         directory = REPOSITORY / "plugins/troupe-coordination"
         self.assertIn(directory / "contract/events.json", catalogue.inputs(REPOSITORY))
-        problems, _ = catalogue.validate(REPOSITORY)
+        problems, _, _ = catalogue.validate(REPOSITORY)
         self.assertEqual([str(problem) for problem in problems], [])
         # The scan reads real event lines there: with no names defined, each would be reported.
         report = catalogue.Report()
@@ -812,6 +812,7 @@ class EventTableTests(Fixture):
                 self.root / CONFIG,
                 self.root / RELEASE_MANIFEST,
                 self.root / "plugins/coord/.claude-plugin/plugin.json",
+                self.root / "plugins/coord/hooks/hooks.json",
                 self.root / TABLE,
                 self.root / "plugins/coord/skills/w/README.md",
             ],

@@ -2,24 +2,25 @@
 
 ## 1. The hooks file is validated
 
-- [ ] 1.1 From Claude Code's hooks reference, record the hook event names, the handler `type`s, and the keys a hooks
+- [x] 1.1 From Claude Code's hooks reference, record the hook event names, the handler `type`s, and the keys a hooks
   file, a group and a command handler take in `scripts/catalogue.py`, each with its source, as the other key sets are.
   Verify by comparing each set against the reference page, and note the date checked in the docstring
-- [ ] 1.2 Validate a listed plugin's `hooks/hooks.json` (spec: catalogue-validation, "A listed plugin's hooks file is
+- [x] 1.2 Validate a listed plugin's `hooks/hooks.json` (spec: catalogue-validation, "A listed plugin's hooks file is
   well formed"), with tests for a misspelt event, a repeated key, an unknown top-level key, a group with no `hooks`,
   a non-string `matcher`, a command handler with no `command`, and a plugin with no hooks file. Verify that
   `uv run scripts/check.py` passes and each new test fails when its check is removed
-- [ ] 1.3 Refuse a `SessionStart` handler that isn't `command` (spec: "A session-start hook the check can't measure is
-  refused"), with a test using a `prompt` handler. Verify the test passes and fails with the refusal removed
+- [x] 1.3 Refuse a `SessionStart` handler that isn't `command` (spec: "A session-start hook the check can't measure is
+  refused"), with tests using a `prompt` handler, an `mcp_tool` handler and a PowerShell command. Verify the tests pass and fail
+  with the refusal removed
 
 ## 2. The budget is checked
 
-- [ ] 2.1 Run each listed plugin's `SessionStart` command hooks with `sh -c`, `CLAUDE_PLUGIN_ROOT` set to the plugin's
+- [x] 2.1 Run each listed plugin's `SessionStart` command hooks with `sh -c`, `CLAUDE_PLUGIN_ROOT` set to the plugin's
   absolute directory, from the repository root, with a timeout. Fail on a non-zero exit, a timeout or more than
   9,000 characters, and print each hook's size and what's left (design D3). Tests with fixture plugins: 9,000
   characters passes, 9,001 fails naming the plugin, hook, size and budget, a hook exiting 3 fails naming the code.
   Verify with `uv run scripts/check.py`
-- [ ] 2.2 README, "Development": say the check validates hooks files and measures session-start hook output against
+- [x] 2.2 README, "Development": say the check validates hooks files and measures session-start hook output against
   the 9,000-character budget, and why the budget is under 10,000. Verify by reading it against the spec
 
 ## 3. The troupe-rules plugin

@@ -69,15 +69,25 @@ fails.
 Measuring what the hook actually prints, rather than adding up the rule files, means the count includes the blank
 lines D1 adds and anything a later hook prints. It also catches a hook that fails.
 
+A handler with `args` is run the way Claude Code runs it: `command` as an executable with those arguments, no shell,
+and `${CLAUDE_PLUGIN_ROOT}` replaced in both. Without `args`, it's `sh -c <command>`, as Claude Code does on macOS
+and Linux. A handler that sets `"shell": "powershell"` can't be run on CI's Linux runner, so it's refused rather
+than skipped.
+
 The check runs this as part of the catalogue validation, since it's a property of a listed plugin, and its failure
-lines follow the catalogue's form: file, key, what to do.
+lines follow the catalogue's form: file, key, what to do. The code lives in its own module,
+`scripts/plugin_hooks.py`, which `scripts/catalogue.py` calls for each listed plugin: `catalogue.py` is within
+1,200 bytes of the size gate's 49,152, so it can't take the hooks code itself.
 
 ### D4. `hooks/hooks.json` gets the same strictness as `plugin.json`
 
 `scripts/catalogue.py` holds the hook event names and handler types from the hooks reference, as it holds every other
 documented key, and the hooks file's keys are checked like the manifest's: unknown keys and repeated keys are errors
-(spec: catalogue-validation). A `SessionStart` handler that isn't `command` is refused, because the check can't
-measure it.
+(spec: catalogue-validation). The sets come from the hooks reference, checked 2026-12-28: 35 events, five handler
+types (`command`, `http`, `mcp_tool`, `prompt`, `agent`), each type's fields plus the common ones (`type`, `if`,
+`timeout`, `statusMessage`, `once`), and a group's `matcher` and `hooks`, the only group fields the docs show.
+`SessionStart` takes `command` and `mcp_tool` handlers. An `mcp_tool` one is refused here, like any handler the
+check can't run, because the check can't measure what it adds to context.
 
 Alternative: only look for `SessionStart` and skip the rest. That would let a misspelt event, such as
 `SessionStarts`, sit silently unregistered: the failure this check exists to catch.

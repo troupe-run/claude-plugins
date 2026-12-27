@@ -25,7 +25,7 @@ class ReleaseTests(Fixture):
         self.assertEqual(names, ["troupe-coordination", "troupe-decisions"])
         self.assertEqual(config["packages"], {f"plugins/{name}": package(name) for name in names})
         self.assertEqual(config["signoff"], SIGNOFF)
-        problems, _ = catalogue.validate(REPOSITORY)
+        problems, _, _ = catalogue.validate(REPOSITORY)
         self.assertEqual([str(problem) for problem in problems], [])
 
     def test_docs_commits_release_a_plugin_and_chores_dont(self) -> None:

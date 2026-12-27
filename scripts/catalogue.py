@@ -32,6 +32,8 @@ from pathlib import Path
 
 import yaml
 
+import plugin_hooks
+
 ROOT = Path(__file__).resolve().parent.parent
 
 MANIFEST = Path(".claude-plugin") / "marketplace.json"
@@ -134,6 +136,8 @@ class Report:
 
     def __init__(self) -> None:
         self.problems: list[Problem] = []
+        self.notes: list[str] = []
+        """What passed but is worth seeing: each session-start hook's size (spec: catalogue-validation)."""
 
     def add(self, path: str, key: str, what: str, fix: str) -> None:
         self.problems.append(Problem(path, key, what, fix))
@@ -353,6 +357,7 @@ def check_entries(
             entry_version = _check_entry_version(shown, where, entry, report)
             version = check_plugin_manifest(root, directory, name, report, entry.get("version"))
             check_event_table(root, directory, report)
+            plugin_hooks.check_hooks(root, directory, read_json, report)
             if name is not None:
                 relative = directory.relative_to(root.resolve()).as_posix()
                 agreed = version if version is not None and version == entry_version else None
@@ -1057,24 +1062,25 @@ def inputs(root: Path) -> list[Path]:
         for entry in plugins if isinstance(plugins, list) else []:
             source = entry.get("source") if isinstance(entry, dict) else None
             if isinstance(source, str):
-                files.append(root / source / PLUGIN_MANIFEST)
+                files.extend([root / source / PLUGIN_MANIFEST, root / source / plugin_hooks.HOOKS_FILE])
                 table = root / source / EVENT_TABLE
                 if table.is_file():
                     files.extend([table, *event_documents(root / source)])
     return [*files, *skill_files(root)]
 
 
-def validate(root: Path) -> tuple[list[Problem], int]:
-    """Every problem in the catalogue under root, and the number of skills checked."""
+def validate(root: Path) -> tuple[list[Problem], int, list[str]]:
+    """Every problem in the catalogue under root, the number of skills checked, and the notes."""
     report = Report()
     check_marketplace(root, report)
     skills = skill_files(root)
     for path in skills:
         check_skill(root, path, report)
-    return report.problems, len(skills)
+    return report.problems, len(skills), report.notes
 
 
-def iter_lines(problems: Sequence[Problem], skills: int) -> Iterator[str]:
+def iter_lines(problems: Sequence[Problem], skills: int, notes: Sequence[str] = ()) -> Iterator[str]:
+    yield from notes
     for problem in problems:
         yield str(problem)
     if problems:
@@ -1088,8 +1094,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=ROOT, help="the repository to validate (default: this one)")
     args = parser.parse_args(argv)
     root = args.root.resolve()
-    problems, skills = validate(root)
-    for line in iter_lines(problems, skills):
+    problems, skills, notes = validate(root)
+    for line in iter_lines(problems, skills, notes):
         print(line)
     return 1 if problems else 0
 

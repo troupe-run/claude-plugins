@@ -83,13 +83,13 @@ lines follow the catalogue's form: file, key, what to do. The code lives in its 
 
 ### D4. `hooks/hooks.json` gets the same strictness as `plugin.json`
 
-`scripts/catalogue.py` holds the hook event names and handler types from the hooks reference, as it holds every other
-documented key, and the hooks file's keys are checked like the manifest's: unknown keys and repeated keys are errors
-(spec: catalogue-validation). The sets come from the hooks reference, checked 2026-12-28: 35 events, five handler
-types (`command`, `http`, `mcp_tool`, `prompt`, `agent`), each type's fields plus the common ones (`type`, `if`,
-`timeout`, `statusMessage`, `once`), and a group's `matcher` and `hooks`, the only group fields the docs show.
-`SessionStart` takes `command` and `mcp_tool` handlers. An `mcp_tool` one is refused here, like any handler the
-check can't run, because the check can't measure what it adds to context.
+`scripts/plugin_hooks.py` holds the hook event names and handler types from the hooks reference, as
+`scripts/catalogue.py` holds every other documented key, and the hooks file's keys are checked like the manifest's:
+unknown keys and repeated keys are errors (spec: catalogue-validation). The sets come from the hooks reference, checked
+2026-12-28: 35 events, five handler types (`command`, `http`, `mcp_tool`, `prompt`, `agent`), each type's fields plus
+the common ones (`type`, `if`, `timeout`, `statusMessage`, `once`), and a group's `matcher` and `hooks`, the only group
+fields the docs show. `SessionStart` takes `command` and `mcp_tool` handlers. An `mcp_tool` one is refused here, like
+any handler the check can't run, because the check can't measure what it adds to context.
 
 Alternative: only look for `SessionStart` and skip the rest. That would let a misspelt event, such as
 `SessionStarts`, sit silently unregistered: the failure this check exists to catch.

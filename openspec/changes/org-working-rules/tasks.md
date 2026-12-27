@@ -3,15 +3,16 @@
 ## 1. The hooks file is validated
 
 - [x] 1.1 From Claude Code's hooks reference, record the hook event names, the handler `type`s, and the keys a hooks
-  file, a group and a command handler take in `scripts/catalogue.py`, each with its source, as the other key sets are.
+  file, a group and a command handler take in `scripts/plugin_hooks.py`, each with its source, as `scripts/catalogue.py`
+  records its key sets.
   Verify by comparing each set against the reference page, and note the date checked in the docstring
 - [x] 1.2 Validate a listed plugin's `hooks/hooks.json` (spec: catalogue-validation, "A listed plugin's hooks file is
   well formed"), with tests for a misspelt event, a repeated key, an unknown top-level key, a group with no `hooks`,
   a non-string `matcher`, a command handler with no `command`, and a plugin with no hooks file. Verify that
   `uv run scripts/check.py` passes and each new test fails when its check is removed
 - [x] 1.3 Refuse a `SessionStart` handler that isn't `command` (spec: "A session-start hook the check can't measure is
-  refused"), with tests using a `prompt` handler, an `mcp_tool` handler and a PowerShell command. Verify the tests pass and fail
-  with the refusal removed
+  refused"), with tests using a `prompt` handler, an `mcp_tool` handler and a PowerShell command. Verify the tests pass
+  and fail with the refusal removed
 
 ## 2. The budget is checked
 

@@ -39,8 +39,8 @@ or rules do.
 
 #### Scenario: Where troupe-rules is enabled
 - **WHEN** a contributor reads README's plugin table
-- **THEN** `troupe-rules` is listed as meant for every troupe-run repository, enabled through the `.claude/settings.json`
-  that troupe-run/infrastructure delivers
+- **THEN** `troupe-rules` is listed as meant for every troupe-run repository, enabled through the
+  `.claude/settings.json` that troupe-run/infrastructure delivers
 
 ## ADDED Requirements
 

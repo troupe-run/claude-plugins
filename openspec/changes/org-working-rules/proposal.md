@@ -47,9 +47,11 @@ output Claude Code adds to context. That output is capped at 10,000 characters, 
 
 ## Impact
 
-- New: `plugins/troupe-rules/` (`.claude-plugin/plugin.json`, `README.md`, `hooks/hooks.json`, `rules/*.md`).
+- New: `plugins/troupe-rules/` (`.claude-plugin/plugin.json`, `README.md`, `hooks/hooks.json`, `rules/*.md`),
+  `scripts/plugin_hooks.py` (hooks validation and the output budget) and `scripts/tests/test_plugin_hooks.py`.
 - Changed: `.claude-plugin/marketplace.json`, `release-please-config.json`, `.release-please-manifest.json`,
-  `scripts/catalogue.py` (hooks validation and the output budget), `scripts/tests/`, `README.md`.
+  `scripts/catalogue.py` (calls the hooks validation for each listed plugin), `scripts/tests/test_catalogue.py` and
+  `scripts/tests/test_release.py`, `README.md`.
 - Every session in a repository that enables the plugin gets about 7,700 more characters of context per session
   start.
 - The hook runs `cat` in the user's shell, so it needs nothing that troupe-run sessions don't already have.

@@ -53,6 +53,18 @@ exit 0.
 - **WHEN** the session is compacted, by `/compact` or automatically
 - **THEN** the hook runs again with source `compact`, and the rules are in the compacted session's context
 
+### Requirement: The hook only reads its own plugin
+The `troupe-rules` hook SHALL read only files inside its plugin directory, and SHALL create, change and delete no
+file anywhere. The plugin SHALL NOT look for, migrate or remove copies of the rules kept outside this repository.
+
+#### Scenario: A session start leaves the machine as it was
+- **WHEN** the hook runs
+- **THEN** no file is created, changed or removed, in the plugin directory or in the user's home directory
+
+#### Scenario: A copy of the rules in a user's own settings
+- **WHEN** a user also keeps a copy of the rules in their own Claude Code settings
+- **THEN** the plugin leaves it alone, and the user retires it by hand
+
 ### Requirement: The rules stay inside the hook output budget
 The `troupe-rules` hook's output SHALL be at most 9,000 characters, a 1,000-character margin below the 10,000 at which
 Claude Code stops adding hook output to context and shows a 2,000-character preview instead.

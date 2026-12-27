@@ -26,6 +26,7 @@ tables and skill frontmatter, and knows `hooks` only as a `plugin.json` key. Not
 
 - Enabling the plugin in any repository. `.claude/settings.json` is delivered from troupe-run/infrastructure; that's
   a follow-up issue there.
+- Finding, migrating or deleting any copy of the rules outside this repository (D7).
 - Rewording the rules beyond the two changes the public repository needs (proposal, "What Changes").
 - Validating hooks of every event in depth. The check reads every event's structure, but runs and measures only
   `SessionStart` hooks, the ones whose output becomes context at every start.
@@ -99,10 +100,33 @@ Whether the rules are in context after `/clear` and compaction can't be tested w
 start `claude --plugin-dir plugins/troupe-rules` in a scratch folder, ask for a phrase from each rule at startup,
 after `/clear` and after `/compact`, and record the results in the pull request.
 
+### D7. The plugin deletes nothing, and leaves nothing to delete
+
+The hook only reads files inside its own plugin directory and prints them. It creates, changes and deletes no files,
+writes no state and keeps no record of what it has printed. So the plugin puts nothing on a user's machine outside the
+copy Claude Code installs, and there's nothing of its own for it to track or clean up:
+
+- **Installing, updating and removing the plugin** is Claude Code's job: it fetches the marketplace, keeps the
+  installed copy in its own plugin directory and replaces it on each release. This repository never writes there.
+- **Removing a rule** is deleting its file under `rules/`. Once the release is installed, the hook stops printing it.
+  Nothing on a user's machine holds the old rule, so nothing needs removing there.
+- **Copies of the rules kept outside the repositories** (in someone's own settings, or an old rules folder) aren't
+  the plugin's. It doesn't look for them, compare against them or delete them. Telling a user's file from a copy of a
+  rule would mean guessing from a path or contents, and a wrong guess deletes the user's own work. Whoever keeps
+  such a copy retires it by hand, once the plugin loads for them. Until then the rules load twice, which is harmless.
+
+A test runs the hook against a copy of the plugin in a temporary directory, with `HOME` pointing at another empty
+temporary directory, and checks that neither has a file created, changed or removed (spec: session-rules).
+
+Alternative: a migration step in the hook that removes an old rules folder once the plugin loads. Rejected. It would
+need to know where someone kept their own settings, which this public repository mustn't, and a hook that deletes
+files on every session start is a risk out of all proportion to a one-off manual step.
+
 ## Risks / Trade-offs
 
 - [The rules load nowhere until troupe-run/infrastructure's delivered settings enable the plugin] → File that issue on
-  the board as part of this change, and leave `~/.claude-troupe/rules/` for the owner to delete once it lands.
+  the board as part of this change. Any copy of the rules kept outside the repositories stays where it is until then
+  (D7).
 - [Claude Code changes the cap or how it counts] → The 1,000-character margin, and the check prints the headroom.
 - [Duplicate rules after compaction, if the startup context survives it] → Harmless. The live check in D6 records
   what happens, so it can be revisited.
@@ -116,7 +140,7 @@ after `/clear` and after `/compact`, and record the results in the pull request.
 1. Merge this change. release-please opens a release pull request that takes `troupe-rules` to its first release.
 2. Follow-up issue in troupe-run/infrastructure: add `"troupe-rules@troupe-run": true` to the delivered
    `.claude/settings.json` in troupe, infrastructure, website and claude-plugins.
-3. Once the plugin loads, the owner deletes `~/.claude-troupe/rules/`.
+3. Once the plugin loads, anyone who kept a copy of the rules in their own settings retires it by hand (D7).
 
 Rollback: disable the plugin in the delivered settings, or revert this change. No other repository holds anything
 that depends on it.

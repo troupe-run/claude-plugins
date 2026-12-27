@@ -65,6 +65,9 @@
 
 ## Workflow follow-up
 
-- Open a draft pull request that closes #26, act on Claude's review of the last push, then mark it ready.
+- Open a draft pull request that refers to #26 (`Refs #26`), act on Claude's review of the last push, then mark it
+  ready. #26 doesn't close with it: troupe-run/infrastructure#684 is its sub-issue, and #26 closes when #684 does
+  (owner, 2026-12-28).
 - Archive the change on the branch before merging; merging is the owner's.
-- After the merge, comment on #26 with the pull request and the archived change, and check its card says Done.
+- After the merge, comment on #26 with the pull request and the archived change, and check it's still open and In
+  Progress until #684 closes.

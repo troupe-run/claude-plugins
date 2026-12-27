@@ -142,14 +142,17 @@ class Report:
     def add(self, path: str, key: str, what: str, fix: str) -> None:
         self.problems.append(Problem(path, key, what, fix))
 
-    def unknown_keys(self, path: str, where: str, found: Mapping[str, object], known: frozenset[str]) -> None:
+    def unknown_keys(
+        self, path: str, where: str, found: Mapping[str, object], known: frozenset[str], keys_in: str = "catalogue.py"
+    ) -> None:
+        """Report each key not in known. keys_in names the script under scripts/ that holds the known keys."""
         for key in found:
             if key not in known:
                 self.add(
                     path,
                     f"{where}{key}",
                     f"isn't a key {where.rstrip('.') or 'this file'} takes; it takes {', '.join(sorted(known))}",
-                    "correct its spelling, or, if Claude Code documents it, add it to scripts/catalogue.py",
+                    f"correct its spelling, or, if Claude Code documents it, add it to scripts/{keys_in}",
                 )
 
 

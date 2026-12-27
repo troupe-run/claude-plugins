@@ -9,9 +9,9 @@ them inside Claude Code's cap on hook output.
 ## ADDED Requirements
 
 ### Requirement: The rules' text lives once, in the troupe-rules plugin
-The `troupe-rules` plugin SHALL hold each org-wide working rule as one Markdown file under `plugins/troupe-rules/rules/`.
-That file SHALL be the only copy of the rule's text in troupe-run's repositories. No repository SHALL copy it into its
-own `CLAUDE.md` or rules.
+The `troupe-rules` plugin SHALL hold each org-wide working rule as one Markdown file under
+`plugins/troupe-rules/rules/`. That file SHALL be the only copy of the rule's text in troupe-run's repositories. No
+repository SHALL copy it into its own `CLAUDE.md` or rules.
 
 #### Scenario: The four rules
 - **WHEN** `plugins/troupe-rules/rules/` is listed

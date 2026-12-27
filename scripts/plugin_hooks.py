@@ -56,6 +56,8 @@ TIMEOUT = 60
 """Seconds a session-start hook may take here before it's reported as hanging."""
 
 PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}"
+KEYS_IN = "plugin_hooks.py"
+"""Where an unknown key's fix line sends the reader: this file, which holds the hooks' key sets."""
 
 
 class Report(Protocol):
@@ -64,7 +66,9 @@ class Report(Protocol):
 
     def add(self, path: str, key: str, what: str, fix: str) -> None: ...
 
-    def unknown_keys(self, path: str, where: str, found: Mapping[str, object], known: frozenset[str]) -> None: ...
+    def unknown_keys(
+        self, path: str, where: str, found: Mapping[str, object], known: frozenset[str], keys_in: str = ...
+    ) -> None: ...
 
 
 ReadJson = Callable[[Path, str, Report], object | None]
@@ -83,7 +87,7 @@ def check_hooks(root: Path, directory: Path, read_json: ReadJson, report: Report
     if not isinstance(data, dict):
         report.add(shown, "json", "isn't a JSON object", 'make it {"hooks": {"<event>": [...]}}')
         return
-    report.unknown_keys(shown, "", data, HOOKS_FILE_KEYS)
+    report.unknown_keys(shown, "", data, HOOKS_FILE_KEYS, KEYS_IN)
     if "description" in data and not isinstance(data["description"], str):
         report.add(shown, "description", "isn't a string", "make it one, or remove it")
     events = data.get("hooks")
@@ -117,7 +121,7 @@ def _handlers(
         if not isinstance(group, dict):
             report.add(shown, at, "isn't an object", 'make it {"hooks": [...]}, with a "matcher" if it needs one')
             continue
-        report.unknown_keys(shown, f"{at}.", group, GROUP_KEYS)
+        report.unknown_keys(shown, f"{at}.", group, GROUP_KEYS, KEYS_IN)
         if "matcher" in group and not isinstance(group["matcher"], str):
             report.add(shown, f"{at}.matcher", "isn't a string", "make it one, or remove it to match every case")
         handlers = group.get("hooks")
@@ -144,7 +148,7 @@ def _check_handler(shown: str, where: str, handler: Mapping[str, object], report
         )
         return False
     before = len(report.problems)
-    report.unknown_keys(shown, f"{where}.", handler, COMMON_HANDLER_KEYS | HANDLER_KEYS[kind])
+    report.unknown_keys(shown, f"{where}.", handler, COMMON_HANDLER_KEYS | HANDLER_KEYS[kind], KEYS_IN)
     if kind == "command":
         command = handler.get("command")
         if not isinstance(command, str) or not command.strip():

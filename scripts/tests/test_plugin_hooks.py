@@ -70,7 +70,7 @@ class HooksFileTests(HooksFixture):
         self.write_hooks({"hooks": {}, "matcher": "startup"})
         self.assert_only(
             f"{HOOKS}: matcher: isn't a key this file takes; it takes description, hooks. Fix: correct its "
-            "spelling, or, if Claude Code documents it, add it to scripts/catalogue.py."
+            "spelling, or, if Claude Code documents it, add it to scripts/plugin_hooks.py."
         )
 
     def test_an_event_map_without_the_hooks_wrapper_is_reported(self) -> None:
@@ -134,6 +134,13 @@ class HooksFileTests(HooksFixture):
         self.write_hooks({"hooks": {"Stop": [{"hooks": [command("true", timeoutSeconds=5)]}]}})
         [line] = self.lines()
         self.assertTrue(line.startswith(f"{HOOKS}: hooks.Stop[0].hooks[0].timeoutSeconds: isn't a key "), line)
+        self.assertTrue(line.endswith("add it to scripts/plugin_hooks.py."), line)
+
+    def test_an_unknown_group_field_names_plugin_hooks_as_where_to_add_it(self) -> None:
+        self.write_hooks({"hooks": {"Stop": [{"hooks": [command("true")], "matchers": "x"}]}})
+        [line] = self.lines()
+        self.assertTrue(line.startswith(f"{HOOKS}: hooks.Stop[0].matchers: isn't a key "), line)
+        self.assertTrue(line.endswith("add it to scripts/plugin_hooks.py."), line)
 
     def test_hooks_of_other_events_are_checked_but_not_run(self) -> None:
         self.write_hooks({"hooks": {"Stop": [{"hooks": [command("exit 3")]}]}})
@@ -173,7 +180,8 @@ class BudgetTests(HooksFixture):
         self.write_hooks(session_start(command("printf '%9000s' ''")))
         self.assert_only()
         self.assertEqual(
-            self.notes(), [f"{HOOKS}: hooks.SessionStart[0].hooks[0]: prints 9000 characters, 0 left of the 9000 budget"]
+            self.notes(),
+            [f"{HOOKS}: hooks.SessionStart[0].hooks[0]: prints 9000 characters, 0 left of the 9000 budget"],
         )
 
     def test_9001_characters_fails_naming_the_hook_its_size_and_the_budget(self) -> None:

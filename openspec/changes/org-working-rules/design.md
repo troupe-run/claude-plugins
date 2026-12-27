@@ -118,6 +118,13 @@ copy Claude Code installs, and there's nothing of its own for it to track or cle
 A test runs the hook against a copy of the plugin in a temporary directory, with `HOME` pointing at another empty
 temporary directory, and checks that neither has a file created, changed or removed (spec: session-rules).
 
+Alternative: install the rules as files, for example by copying them into the user's `~/.claude/rules/`, so Claude
+Code loads them as ordinary rules, with no 10,000-character cap. Rejected for now: it writes into the user's own
+settings on every session start, and a release that drops or renames a rule would leave the old file behind unless the
+hook kept a list of what it wrote. If a later change does install files (say the rules outgrow the cap), it needs that
+list: each file's path and the hash of the content it wrote, recorded per release. The hook removes a file only when
+it's on that list and its hash still matches, so a file the user wrote or edited is never touched.
+
 Alternative: a migration step in the hook that removes an old rules folder once the plugin loads. Rejected. It would
 need to know where someone kept their own settings, which this public repository mustn't, and a hook that deletes
 files on every session start is a risk out of all proportion to a one-off manual step.

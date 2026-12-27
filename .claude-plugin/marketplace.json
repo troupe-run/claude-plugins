@@ -16,6 +16,12 @@
       "source": "./plugins/troupe-decisions",
       "version": "0.2.0",
       "description": "The discuss-decision skill: work a troupe-run Decision issue from context to a recorded, closed outcome."
+    },
+    {
+      "name": "troupe-rules",
+      "source": "./plugins/troupe-rules",
+      "version": "0.1.0",
+      "description": "troupe-run's org-wide working rules, in context at every session start, including after /clear and compaction."
     }
   ]
 }

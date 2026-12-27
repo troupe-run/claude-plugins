@@ -5,7 +5,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import re
+import shutil
 import sys
+import tempfile
+import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -15,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import catalogue  # noqa: E402
 import plugin_hooks  # noqa: E402
-from test_catalogue import Fixture  # noqa: E402
+from test_catalogue import REPOSITORY, Fixture  # noqa: E402
 
 HOOKS = "plugins/coord/hooks/hooks.json"
 
@@ -213,3 +218,84 @@ class BudgetTests(HooksFixture):
                 "catalogue: the manifest and 0 skills are valid",
             ],
         )
+
+
+PLUGIN = REPOSITORY / "plugins" / "troupe-rules"
+RULES = PLUGIN / "rules"
+RULE_FILES = [
+    "add-issues-to-the-roadmap.md",
+    "dont-remove-the-worktree-youre-in.md",
+    "guard-refusal-other-routes.md",
+    "keep-issues-and-the-board-in-sync.md",
+]
+
+
+def the_hook() -> str:
+    data = json.loads((PLUGIN / plugin_hooks.HOOKS_FILE).read_text(encoding="utf-8"))
+    return data["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+
+
+def tree(directory: Path) -> dict[str, tuple[int, bytes]]:
+    """Every file and directory under directory, with its modification time and content."""
+    found: dict[str, tuple[int, bytes]] = {}
+    for path in sorted(directory.rglob("*")):
+        content = path.read_bytes() if path.is_file() else b""
+        found[path.relative_to(directory).as_posix()] = (path.stat().st_mtime_ns, content)
+    return found
+
+
+class TroupeRulesTests(unittest.TestCase):
+    """The published troupe-rules plugin (spec: session-rules). HOME is an empty temporary directory throughout, so
+    a hook that writes there can't touch the real one."""
+
+    def setUp(self) -> None:
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        patch = mock.patch.dict(os.environ, {"HOME": str(Path(home.name).resolve())})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_rules_directory_holds_the_four_rules_and_nothing_else(self) -> None:
+        self.assertEqual(sorted(path.name for path in RULES.iterdir()), RULE_FILES)
+
+    def test_the_hooks_file_registers_one_session_start_command_with_no_matcher(self) -> None:
+        data = json.loads((PLUGIN / plugin_hooks.HOOKS_FILE).read_text(encoding="utf-8"))
+        self.assertEqual(list(data["hooks"]), ["SessionStart"])
+        [group] = data["hooks"]["SessionStart"]
+        self.assertEqual(list(group), ["hooks"])
+        [handler] = group["hooks"]
+        self.assertEqual(sorted(handler), ["command", "type"])
+        self.assertEqual(handler["type"], "command")
+
+    def test_the_hook_prints_each_rule_file_in_name_order_followed_by_a_blank_line(self) -> None:
+        printed, failure = plugin_hooks.run(REPOSITORY, PLUGIN, the_hook(), None)
+        self.assertEqual(failure, "")
+        expected = "".join((RULES / name).read_text(encoding="utf-8") + "\n" for name in RULE_FILES)
+        self.assertEqual(printed, expected)
+
+    def test_each_rule_file_ends_in_a_newline_so_the_blank_line_separates_rules(self) -> None:
+        for name in RULE_FILES:
+            with self.subTest(name):
+                self.assertTrue((RULES / name).read_text(encoding="utf-8").endswith("\n"))
+
+    def test_no_rule_links_to_a_markdown_file(self) -> None:
+        for name in RULE_FILES:
+            with self.subTest(name):
+                self.assertIsNone(re.search(r"\]\([^)]*\.md\)", (RULES / name).read_text(encoding="utf-8")))
+
+    def test_no_rule_holds_a_home_directory_path(self) -> None:
+        for name in RULE_FILES:
+            with self.subTest(name):
+                self.assertIsNone(re.search(r"~/|/Users/|/home/", (RULES / name).read_text(encoding="utf-8")))
+
+    def test_the_hook_creates_changes_and_removes_no_file_in_the_plugin_or_home(self) -> None:
+        with tempfile.TemporaryDirectory() as plugins, tempfile.TemporaryDirectory() as home:
+            copy = Path(plugins).resolve() / "troupe-rules"
+            shutil.copytree(PLUGIN, copy)
+            home_path = Path(home).resolve()
+            before = (tree(copy), tree(home_path))
+            with mock.patch.dict(os.environ, {"HOME": str(home_path)}):
+                printed, failure = plugin_hooks.run(copy, copy, the_hook(), None)
+            self.assertEqual(failure, "")
+            self.assertTrue(printed)
+            self.assertEqual((tree(copy), tree(home_path)), before)

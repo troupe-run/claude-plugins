@@ -1,0 +1,15 @@
+{
+  "description": "Put troupe-run's org-wide working rules in context at every session start: startup, resume, /clear, compaction and fork.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "for f in \"${CLAUDE_PLUGIN_ROOT}\"/rules/*.md; do cat \"$f\"; echo; done"
+          }
+        ]
+      }
+    ]
+  }
+}

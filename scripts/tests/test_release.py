@@ -22,7 +22,7 @@ class ReleaseTests(Fixture):
         config = json.loads((REPOSITORY / CONFIG).read_text(encoding="utf-8"))
         marketplace = json.loads((REPOSITORY / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
         names = [entry["name"] for entry in marketplace["plugins"]]
-        self.assertEqual(names, ["troupe-coordination", "troupe-decisions"])
+        self.assertEqual(names, ["troupe-coordination", "troupe-decisions", "troupe-rules"])
         self.assertEqual(config["packages"], {f"plugins/{name}": package(name) for name in names})
         self.assertEqual(config["signoff"], SIGNOFF)
         problems, _, _ = catalogue.validate(REPOSITORY)

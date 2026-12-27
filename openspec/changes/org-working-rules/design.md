@@ -56,7 +56,9 @@ No preamble is printed. Each rule starts with an H1 saying what it is, and an in
 The hook's group has no `matcher`, so it runs on every source. The docs don't say whether context added at startup
 survives compaction, and `clear` starts an empty context. Running on all five costs one `cat` each time. If context
 added before compaction is kept, the rules appear twice after compacting, which costs characters but changes no
-behaviour.
+behaviour. The live check (task 4.1, 2026-12-28, Claude Code 2.1.352) found it isn't kept: after `/compact` the
+session held one full copy, from the hook's `compact` run, and the summary held only the four headings. Without the
+`compact` run, a compacted session would have lost the rules.
 
 ### D3. The budget is checked by running the hook
 
@@ -97,7 +99,8 @@ Alternative: only look for `SessionStart` and skip the rest. That would let a mi
 `troupe-rules` is its own plugin (owner, 2026-12-28), so the rules aren't tied to the coordination skills, and a
 repository could enable one without the other. It's added to `release-please-config.json` and
 `.release-please-manifest.json` at `0.1.0`, as the catalogue validation already requires for every listed plugin. Its
-commits are `feat(troupe-rules): ...`, so its first release goes out once this merges.
+commits are `feat(troupe-rules): ...`, so its first release goes out once this merges. release-please reads the
+manifest's `0.1.0` as the last release, so that first release is `0.2.0`, as it was for the other two plugins.
 
 ### D6. Testing
 
@@ -145,8 +148,9 @@ files on every session start is a risk out of all proportion to a one-off manual
   the board as part of this change. Any copy of the rules kept outside the repositories stays where it is until then
   (D7).
 - [Claude Code changes the cap or how it counts] → The 1,000-character margin, and the check prints the headroom.
-- [Duplicate rules after compaction, if the startup context survives it] → Harmless. The live check in D6 records
-  what happens, so it can be revisited.
+- [Duplicate rules after compaction, if the startup context survives it] → The live check found it doesn't (D2).
+  If a later Claude Code keeps it, the copies are harmless: Claude Code measures each
+  hook run's output on its own, so a second copy doesn't count against the cap.
 - [The hook needs a POSIX shell] → Claude Code runs command hooks through a shell on every platform it supports, and
   `for`, `cat` and `echo` are in every one of them.
 - [Running hook commands in CI] → They're this repository's own files, reviewed like the rest of a pull request.

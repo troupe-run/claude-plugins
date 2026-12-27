@@ -3,10 +3,11 @@ The troupe-run org's Claude Code plugin marketplace: the agent skills used to wo
 
 The marketplace is called `troupe-run`, and its catalogue is [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json).
 
-| Plugin | Skills | Enabled in |
+| Plugin | Holds | Enabled in |
 | --- | --- | --- |
 | [troupe-coordination](plugins/troupe-coordination) | `worker`, `orchestrator` | every repository (for `worker`), and the workspace folder an orchestrator runs in |
 | [troupe-decisions](plugins/troupe-decisions) | `discuss-decision` | troupe |
+| [troupe-rules](plugins/troupe-rules) | the org-wide working rules, and the `SessionStart` hook that puts them in context | every troupe-run repository, through the `.claude/settings.json` troupe-run/infrastructure delivers |
 
 The skills don't name any tool. A tool-specific part, such as one for a particular terminal or workspace manager, is a
 separate plugin that a person enables in their own settings. It isn't in this marketplace:

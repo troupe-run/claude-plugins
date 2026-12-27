@@ -52,6 +52,22 @@
           "jsonpath": "$.plugins[?(@.name=='troupe-decisions')].version"
         }
       ]
+    },
+    "plugins/troupe-rules": {
+      "release-type": "simple",
+      "component": "troupe-rules",
+      "extra-files": [
+        {
+          "type": "json",
+          "path": ".claude-plugin/plugin.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "/.claude-plugin/marketplace.json",
+          "jsonpath": "$.plugins[?(@.name=='troupe-rules')].version"
+        }
+      ]
     }
   }
 }

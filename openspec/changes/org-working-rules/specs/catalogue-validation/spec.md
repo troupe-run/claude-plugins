@@ -39,10 +39,14 @@ characters. It SHALL print each hook's size and the characters left under 9,000.
 - **THEN** the validation fails, naming the plugin, the hook and its exit code
 
 ### Requirement: A session-start hook the check can't measure is refused
-A `SessionStart` handler whose `type` isn't `command` SHALL be refused, because the check can't run it to measure what
-it adds to context.
+A `SessionStart` handler whose `type` isn't `command`, or that sets `"shell": "powershell"`, SHALL be refused,
+because the check can't run it to measure what it adds to context.
 
 #### Scenario: A prompt handler at session start
 - **WHEN** a plugin registers a `SessionStart` handler of type `prompt`
 - **THEN** the validation fails, naming the handler and saying session-start hooks here are `command` hooks, so their
   output can be measured
+
+#### Scenario: A PowerShell hook at session start
+- **WHEN** a plugin's `SessionStart` command handler sets `"shell": "powershell"`
+- **THEN** the validation fails, naming the handler and saying to run it in the default shell

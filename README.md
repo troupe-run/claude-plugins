@@ -80,6 +80,13 @@ each plugin is a release component writing both, with the version the release ma
 plugin's `contract/events.json` is well formed, and that every event line the plugin's Markdown shows names an event
 or reply that table defines. A failure prints `check: <gate> failed` and what to fix.
 
+A plugin's `hooks/hooks.json` is checked too (`scripts/plugin_hooks.py`): every event, handler type and field must be
+one Claude Code documents. Each `SessionStart` hook is run, and the check fails if it exits non-zero or prints more than
+9,000 characters. Claude Code adds up to 10,000 characters of a hook's output to context. Over that, it saves the
+output to a file and shows Claude only a 2,000-character preview, so a rule past the cut would silently stop applying.
+The budget keeps a margin under that, and the check prints each hook's size and what's left. A session-start hook
+the check can't run (a `prompt`, `agent`, `http` or `mcp_tool` handler, or one that runs in PowerShell) is refused.
+
 Its last local gate, `openspec strict` (`scripts/openspec_pinned.py`), validates every spec and active change strictly
 with exactly the OpenSpec version the guard pins on GitHub, `OPENSPEC_VERSION` in `.github/workflows/guard.yml`, read on
 every run. It uses an `openspec` on PATH if that reports the pin, and otherwise

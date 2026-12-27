@@ -123,6 +123,13 @@ class HooksFileTests(HooksFixture):
             "http, mcp_tool, prompt. Fix: give one of them."
         )
 
+    def test_a_list_valued_handler_type_is_reported_rather_than_crashing(self) -> None:
+        self.write_hooks({"hooks": {"Stop": [{"hooks": [{"type": ["command"], "command": "true"}]}]}})
+        self.assert_only(
+            f"{HOOKS}: hooks.Stop[0].hooks[0].type: ['command'] isn't a handler type; the types are agent, "
+            "command, http, mcp_tool, prompt. Fix: give one of them."
+        )
+
     def test_an_unknown_handler_field_is_reported(self) -> None:
         self.write_hooks({"hooks": {"Stop": [{"hooks": [command("true", timeoutSeconds=5)]}]}})
         [line] = self.lines()
@@ -222,6 +229,15 @@ class BudgetTests(HooksFixture):
 
 PLUGIN = REPOSITORY / "plugins" / "troupe-rules"
 RULES = PLUGIN / "rules"
+PLUGIN_FILES = [
+    ".claude-plugin/plugin.json",
+    "README.md",
+    "hooks/hooks.json",
+    "rules/add-issues-to-the-roadmap.md",
+    "rules/dont-remove-the-worktree-youre-in.md",
+    "rules/guard-refusal-other-routes.md",
+    "rules/keep-issues-and-the-board-in-sync.md",
+]
 RULE_FILES = [
     "add-issues-to-the-roadmap.md",
     "dont-remove-the-worktree-youre-in.md",
@@ -245,15 +261,24 @@ def tree(directory: Path) -> dict[str, tuple[int, bytes]]:
 
 
 class TroupeRulesTests(unittest.TestCase):
-    """The published troupe-rules plugin (spec: session-rules). HOME is an empty temporary directory throughout, so
-    a hook that writes there can't touch the real one."""
+    """The published troupe-rules plugin (spec: session-rules). The hook only ever runs against a copy of the plugin
+    in a temporary directory, with HOME another empty one, so a hook that writes can't touch the repository or the
+    real home directory."""
 
     def setUp(self) -> None:
-        home = tempfile.TemporaryDirectory()
-        self.addCleanup(home.cleanup)
-        patch = mock.patch.dict(os.environ, {"HOME": str(Path(home.name).resolve())})
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.copy = Path(scratch.name).resolve() / "plugin"
+        shutil.copytree(PLUGIN, self.copy)
+        self.home = Path(scratch.name).resolve() / "home"
+        self.home.mkdir()
+        patch = mock.patch.dict(os.environ, {"HOME": str(self.home)})
         patch.start()
         self.addCleanup(patch.stop)
+
+    def test_the_plugin_holds_exactly_its_manifest_readme_hook_and_rules(self) -> None:
+        found = sorted(path.relative_to(PLUGIN).as_posix() for path in PLUGIN.rglob("*") if path.is_file())
+        self.assertEqual(found, PLUGIN_FILES)
 
     def test_the_rules_directory_holds_the_four_rules_and_nothing_else(self) -> None:
         self.assertEqual(sorted(path.name for path in RULES.iterdir()), RULE_FILES)
@@ -268,7 +293,7 @@ class TroupeRulesTests(unittest.TestCase):
         self.assertEqual(handler["type"], "command")
 
     def test_the_hook_prints_each_rule_file_in_name_order_followed_by_a_blank_line(self) -> None:
-        printed, failure = plugin_hooks.run(REPOSITORY, PLUGIN, the_hook(), None)
+        printed, failure = plugin_hooks.run(self.copy, self.copy, the_hook(), None)
         self.assertEqual(failure, "")
         expected = "".join((RULES / name).read_text(encoding="utf-8") + "\n" for name in RULE_FILES)
         self.assertEqual(printed, expected)
@@ -289,13 +314,8 @@ class TroupeRulesTests(unittest.TestCase):
                 self.assertIsNone(re.search(r"~/|/Users/|/home/", (RULES / name).read_text(encoding="utf-8")))
 
     def test_the_hook_creates_changes_and_removes_no_file_in_the_plugin_or_home(self) -> None:
-        with tempfile.TemporaryDirectory() as plugins, tempfile.TemporaryDirectory() as home:
-            copy = Path(plugins).resolve() / "troupe-rules"
-            shutil.copytree(PLUGIN, copy)
-            home_path = Path(home).resolve()
-            before = (tree(copy), tree(home_path))
-            with mock.patch.dict(os.environ, {"HOME": str(home_path)}):
-                printed, failure = plugin_hooks.run(copy, copy, the_hook(), None)
-            self.assertEqual(failure, "")
-            self.assertTrue(printed)
-            self.assertEqual((tree(copy), tree(home_path)), before)
+        before = (tree(self.copy), tree(self.home))
+        printed, failure = plugin_hooks.run(self.copy, self.copy, the_hook(), None)
+        self.assertEqual(failure, "")
+        self.assertTrue(printed)
+        self.assertEqual((tree(self.copy), tree(self.home)), before)

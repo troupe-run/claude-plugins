@@ -1,0 +1,63 @@
+# Tasks
+
+## 1. The hooks file is validated
+
+- [ ] 1.1 From Claude Code's hooks reference, record the hook event names, the handler `type`s, and the keys a hooks
+  file, a group and a command handler take in `scripts/catalogue.py`, each with its source, as the other key sets are.
+  Verify by comparing each set against the reference page, and note the date checked in the docstring
+- [ ] 1.2 Validate a listed plugin's `hooks/hooks.json` (spec: catalogue-validation, "A listed plugin's hooks file is
+  well formed"), with tests for a misspelt event, a repeated key, an unknown top-level key, a group with no `hooks`,
+  a non-string `matcher`, a command handler with no `command`, and a plugin with no hooks file. Verify that
+  `uv run scripts/check.py` passes and each new test fails when its check is removed
+- [ ] 1.3 Refuse a `SessionStart` handler that isn't `command` (spec: "A session-start hook the check can't measure is
+  refused"), with a test using a `prompt` handler. Verify the test passes and fails with the refusal removed
+
+## 2. The budget is checked
+
+- [ ] 2.1 Run each listed plugin's `SessionStart` command hooks with `sh -c`, `CLAUDE_PLUGIN_ROOT` set to the plugin's
+  absolute directory, from the repository root, with a timeout. Fail on a non-zero exit, a timeout or more than
+  9,000 characters, and print each hook's size and what's left (design D3). Tests with fixture plugins: 9,000
+  characters passes, 9,001 fails naming the plugin, hook, size and budget, a hook exiting 3 fails naming the code.
+  Verify with `uv run scripts/check.py`
+- [ ] 2.2 README, "Development": say the check validates hooks files and measures session-start hook output against
+  the 9,000-character budget, and why the budget is under 10,000. Verify by reading it against the spec
+
+## 3. The troupe-rules plugin
+
+- [ ] 3.1 Add `plugins/troupe-rules/.claude-plugin/plugin.json` at `0.1.0`, its marketplace entry, and its package in
+  `release-please-config.json` and `.release-please-manifest.json`, mirroring the other two plugins. Verify that
+  `uv run scripts/check.py` passes
+- [ ] 3.2 Copy the four rules from `~/.claude-troupe/rules/` into `plugins/troupe-rules/rules/` under the same file
+  names, changing only the worktree rule's `~/Projects/troupe` sentence and the board rule's link to the other rule's
+  title (spec: session-rules, "The rules hold nothing personal and stand alone"). Verify with `diff` against each
+  source file that those are the only differences, and record the diffs in the pull request
+- [ ] 3.3 Add `plugins/troupe-rules/hooks/hooks.json` with one `SessionStart` group, no matcher, running the loop in
+  design D1. Tests against the real plugin: one `SessionStart` group with no matcher; the hook's output is exactly
+  the rule files in name order, each followed by a blank line; the rule files hold no `.md` link and no `~/` or
+  `/Users/` path. Verify with `uv run scripts/check.py`, which also prints the hook's size and headroom
+- [ ] 3.4 Add `plugins/troupe-rules/README.md` saying what the plugin does, listing the four rules, and saying the hook
+  runs at every session start, including after `/clear` and compaction. Add it to the README's plugin table, with
+  "every troupe-run repository" under "Enabled in". Verify by reading both against the plugin-catalogue spec
+
+## 4. The rules in a live session
+
+- [ ] 4.1 In a scratch folder outside the repository, start `claude --plugin-dir <repo>/plugins/troupe-rules`. Ask for
+  the first line of each rule at startup, after `/clear` and after `/compact`, and note whether the rules appear
+  twice after compacting. Verify by recording each answer in the pull request description
+
+## 5. Records and follow-ups
+
+- [ ] 5.1 Comment on troupe-run/infrastructure#489 that `troupe-rules` is a new plugin holding the org-wide working
+  rules (owner, 2026-12-28, troupe-run/claude-plugins#26). Verify the comment is posted with `gh issue view 489 -R
+  troupe-run/infrastructure --comments`
+- [ ] 5.2 File the follow-up issue in troupe-run/infrastructure to enable `troupe-rules@troupe-run` in the delivered
+  `.claude/settings.json` of troupe, infrastructure, website and claude-plugins, citing this change, with
+  `--project "troupe roadmap"`. Verify with `gh issue view <n> -R troupe-run/infrastructure --json projectItems`, and
+  link it from the pull request
+
+## Workflow follow-up
+
+- Open a draft pull request that closes #26, act on Claude's review of the last push, then mark it ready.
+- Archive the change on the branch before merging; merging is the owner's.
+- After the merge, comment on #26 with the pull request and the archived change, and check its card says Done.
+- Once the infrastructure follow-up lands, the owner deletes `~/.claude-troupe/rules/`.

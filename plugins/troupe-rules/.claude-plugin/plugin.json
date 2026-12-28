@@ -1,6 +1,6 @@
 {
   "name": "troupe-rules",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "troupe-run's org-wide working rules, put in context at every session start by a SessionStart hook.",
   "author": {
     "name": "troupe-run"

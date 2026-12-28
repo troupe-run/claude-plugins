@@ -10,7 +10,8 @@
     }
   },
   "enabledPlugins": {
-    "troupe-coordination@troupe-run": true
+    "troupe-coordination@troupe-run": true,
+    "troupe-rules@troupe-run": true
   },
   "hooks": {
     "SessionStart": [

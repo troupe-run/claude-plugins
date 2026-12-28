@@ -246,6 +246,8 @@ PLUGIN_FILES = [
     "rules/guard-refusal-other-routes.md",
     "rules/keep-issues-and-the-board-in-sync.md",
 ]
+RELEASE_CHANGELOG = "CHANGELOG.md"
+"""The file release-please writes at the plugin's root on each release (the catalogue's CHANGELOG)."""
 RULE_FILES = [
     "add-issues-to-the-roadmap.md",
     "dont-remove-the-worktree-youre-in.md",
@@ -284,9 +286,9 @@ class TroupeRulesTests(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def test_the_plugin_holds_exactly_its_manifest_readme_hook_and_rules(self) -> None:
+    def test_the_plugin_holds_exactly_its_manifest_readme_hook_and_rules_and_maybe_a_release_changelog(self) -> None:
         found = sorted(path.relative_to(PLUGIN).as_posix() for path in PLUGIN.rglob("*") if path.is_file())
-        self.assertEqual(found, PLUGIN_FILES)
+        self.assertEqual([name for name in found if name != RELEASE_CHANGELOG], PLUGIN_FILES)
 
     def test_the_rules_directory_holds_the_four_rules_and_nothing_else(self) -> None:
         self.assertEqual(sorted(path.name for path in RULES.iterdir()), RULE_FILES)

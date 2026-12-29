@@ -28,11 +28,12 @@ contract, [../../contract/README.md](../../contract/README.md), with the events 
 
 ## The workspace
 
-The folder you run in is the workspace. It isn't a repository. It holds clones of the repositories you coordinate, a
-plan file, and its own `CLAUDE.md`, which says where things are: the plan file, any workspace config (org,
-repositories, the board, the load limit for adding workers, the patterns of test processes that mustn't be left
-running), where worktrees go, and the resume folder. The board is troupe-run's project 1, "troupe roadmap". If the
-workspace doesn't say where one of these is, or what a limit is, ask the owner once and don't assume one.
+The folder you run in is the workspace. It may itself be a repository, but it isn't one of the repositories you
+coordinate. It holds clones of those, a plan file, and its own `CLAUDE.md`, which says how the workspace itself is
+changed and where things are: the plan file, any workspace config (org, repositories, the board, the load limit for
+adding workers, the patterns of test processes that mustn't be left running), where worktrees go, and the resume
+folder. The board is troupe-run's project 1, "troupe roadmap". If the workspace doesn't say where one of these is, or
+what a limit is, ask the owner once and don't assume one.
 
 `list` is the record of what's running and the plan file is the plan. Keep held items, pending owner actions, the slot
 queue and the merge order in this conversation, and write them into your resume note before a restart (section 3a).

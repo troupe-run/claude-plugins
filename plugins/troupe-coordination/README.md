@@ -5,8 +5,9 @@ Two skills for running several pieces of troupe-run work at once:
 - **`worker`** works one issue, or a bundle, in its own worktree, and reaches the owner only through the orchestrator.
   Every repository enables this plugin for it.
 - **`orchestrator`** is the one session the owner talks to. It launches workers, relays messages between the owner
-  and the workers one topic at a time, hands out slots, and cleans up after merges. It runs in a workspace folder
-  (not a repository) holding clones of the repositories, which enables this plugin in its own `.claude/settings.json`.
+  and the workers one topic at a time, hands out slots, and cleans up after merges. It runs in a workspace folder,
+  which holds clones of the repositories and enables this plugin in its own `.claude/settings.json`. The workspace may
+  itself be a repository, but it isn't one of those the orchestrator coordinates.
 
 They're joined by [the coordination contract](contract/README.md):
 

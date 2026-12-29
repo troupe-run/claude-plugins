@@ -2,12 +2,12 @@
 
 ## 1. Wording
 
-- [ ] 1.1 `orchestrator` skill, "The workspace": say the workspace may itself be a repository but isn't one of those
+- [x] 1.1 `orchestrator` skill, "The workspace": say the workspace may itself be a repository but isn't one of those
   the orchestrator coordinates, and that its `CLAUDE.md` says where things are and how the workspace itself is changed.
   Verify that `git diff` changes only that paragraph and that its list of what `CLAUDE.md` holds is intact
-- [ ] 1.2 troupe-coordination README: the same correction in the `orchestrator` bullet. Verify that
+- [x] 1.2 troupe-coordination README: the same correction in the `orchestrator` bullet. Verify that
   `grep -rnE "(isn't|not) a repository" plugins README.md` finds nothing
-- [ ] 1.3 Verify that `uv run scripts/check.py` passes
+- [x] 1.3 Verify that `uv run scripts/check.py` passes
 
 ## Workflow follow-up
 

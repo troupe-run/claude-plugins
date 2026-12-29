@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/troupe-run/claude-plugins/compare/troupe-coordination-v0.2.1...troupe-coordination-v0.2.2) (2026-12-29)
+
+
+### Documentation
+
+* **troupe-coordination:** say the workspace may itself be a repository ([556bd11](https://github.com/troupe-run/claude-plugins/commit/556bd116c18697ed6796c429aedca5d8dc9537c2)), refs [#36](https://github.com/troupe-run/claude-plugins/issues/36)
+
 ## [0.2.1](https://github.com/troupe-run/claude-plugins/compare/troupe-coordination-v0.2.0...troupe-coordination-v0.2.1) (2026-12-28)
 
 
